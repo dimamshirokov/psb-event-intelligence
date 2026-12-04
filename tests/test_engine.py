@@ -11,7 +11,9 @@ sys.path.insert(0, str(ROOT))
 from engine import registry  # noqa: E402
 from engine.extract import Extractor  # noqa: E402
 from engine.models import Document  # noqa: E402
-from engine.pipeline import Engine  # noqa: E402
+from engine.scheduler import Scheduler  # noqa: E402
+from engine.stages import Context  # noqa: E402
+from engine import api  # noqa: E402
 from engine.sources import DemoSource  # noqa: E402
 from engine.sources.rss import parse_rss  # noqa: E402
 from engine.store import Store  # noqa: E402
@@ -77,15 +79,27 @@ class PipelineTest(unittest.TestCase):
         self.store = Store(Path(self.tmp.name) / "t.db")
         registry.load(self.store, FIX / "msp_demo.csv")
         self.out = []
-        self.engine = Engine(self.store, [self.out.append])
+        self.ctx = Context(store=self.store, notifiers=[self.out.append])
+        self.sched = Scheduler(self.ctx)
 
     def tearDown(self):
         self.store.close()
         self.tmp.cleanup()
 
+    def ingest(self, docs):
+        n = len(self.out)
+        for d in docs:
+            self.store.add_raw(d)
+        self.sched.run_cycle(collect=False)
+        return self.out[n:]
+
     def run_demo(self):
-        src = DemoSource("demo", FIX / "demo_feed.jsonl", batch=100)
-        self.engine.ingest(src.fetch(self.store))
+        # поток приходит порциями по 2 документа, после каждой — полный цикл Scheduler
+        self.ctx.sources = [DemoSource("demo", FIX / "demo_feed.jsonl", batch=2)]
+        while True:
+            self.sched.run_cycle()
+            if not self.ctx.sources[0].remaining(self.store):
+                break
         return {(r["inn"], r["event"]["type"], r["record_type"]): r for r in self.out}
 
     def test_full_demo_scenarios(self):
@@ -110,35 +124,33 @@ class PipelineTest(unittest.TestCase):
         self.run_demo()
         pribor = [r for r in self.out if r["company"]["name"] == "ООО «ТехноПрибор»"]
         self.assertEqual(len(pribor), 2)  # контракт + ВЭД, а повтор в РИА только подтвердил
-        self.assertEqual(len(pribor[0]["event"]["sources"]), 1)
-        self.assertEqual(self.engine.stats["duplicate_documents"], 1)
+        self.assertLessEqual({s["source"] for s in pribor[0]["event"]["sources"]}, {"rbc", "ria"})
+        self.assertEqual(self.ctx.stats["raw_duplicates"], 1)
 
-    def test_offers_include_risk_context_and_respect_liquidation(self):
+    def test_offers_blocked_by_risk_and_liquidation(self):
         self.run_demo()
         names = {r["company"]["name"] for r in self.out if r["event"]["polarity"] == "sales"}
-        self.assertIn("ООО «Гермес Логистик»", names)
-        contract = next(r for r in self.out if r["inn"] == "5047787689" and r["event"]["polarity"] == "sales")
-        self.assertIn("риск-сигнал", " ".join(contract["event"]["reasons"]))
+        self.assertNotIn("ООО «Гермес Логистик»", names)
         self.assertNotIn("ООО «ГрандМаркет»", names)
 
-    def test_registry_signal_excludes_rumor(self):
+    def test_rumor_confirmed_by_registry(self):
         self.run_demo()
         k = [r for r in self.out if r["company"]["name"] == "ООО «Пекарня Колосок»"]
         self.assertEqual(len(k), 1)
-        self.assertEqual({s["source"] for s in k[0]["event"]["sources"]}, {"egrul"})
+        self.assertEqual({s["source"] for s in k[0]["event"]["sources"]}, {"rbc", "egrul"})
 
     def test_ambiguous_and_unknown_not_emitted(self):
         self.run_demo()
-        unresolved = [e for e in self.store.list_events(500) if e["status"] == "unresolved"]
+        unresolved = [e for e in api.list_events(self.store, self.ctx.catalog, 500) if e["status"] == "unresolved"]
         self.assertEqual(len(unresolved), 3)
 
     def test_new_data_manual(self):
-        recs = self.engine.ingest([news("ООО «ЭкоПак» открыло новый цех в Твери")])
+        recs = self.ingest([news("ООО «ЭкоПак» открыло новый цех в Твери")])
         self.assertEqual(len(recs), 1)
         self.assertEqual(recs[0]["company"]["name"], "ООО «ЭкоПак»")
 
     def test_hedged_single_news_pending(self):
-        recs = self.engine.ingest([news("По слухам, ООО «ЭкоПак» может открыть завод")])
+        recs = self.ingest([news("По слухам, ООО «ЭкоПак» может открыть завод")])
         self.assertEqual(recs, [])
 
 

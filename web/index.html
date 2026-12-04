@@ -217,6 +217,8 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
 .src-list div { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
 .src-list div span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .src-list b { font: 500 12px var(--mono); color: var(--ink); }
+.stages-list { grid-template-columns: minmax(0, 1fr); }
+.stages-list .h { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; margin-top: 6px; }
 
 .log-tabs { display: flex; gap: 4px; padding: 10px 16px 8px; flex-wrap: wrap; }
 .log-tabs button { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); padding: 3px 10px; border-radius: 999px; cursor: pointer; font-size: 12px; transition: all .2s; }
@@ -260,6 +262,51 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
   .rec { grid-template-columns: 3px minmax(0, 1fr); }
   .amount { grid-column: 2; text-align: left; margin-top: 10px; }
 }
+
+/* --- Почему нет сигнала ----------------------------------------------------------------- */
+.diag { margin-top: 24px; }
+.diag-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 12px 20px 4px; font-size: 13px; color: var(--ink-2); }
+.diag-filters input, .diag-filters select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 9px; }
+.diag-filters label { display: inline-flex; align-items: center; gap: 6px; }
+.diag-filters .chk input { accent-color: var(--risk); }
+.diag-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border-top: 1px solid var(--line); margin-top: 12px; }
+.diag-cols > div { padding: 14px 20px 18px; min-width: 0; }
+.diag-cols > div + div { border-left: 1px solid var(--line); }
+.diag-cols h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+.diag-cols h3 small { color: var(--ink-3); font-weight: 400; font-size: 12px; }
+.diag-cols .hint { color: var(--ink-3); font-size: 12px; margin-bottom: 8px; }
+.dr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 10px; border-radius: var(--r-sm); cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+.dr:hover { background: var(--surface-2); }
+.dr.on { background: var(--sunken); border-color: var(--line-strong); }
+.dr .l { font-size: 13.5px; color: var(--ink); }
+.dr .l .st { font: 10.5px var(--mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
+.dr .w { grid-column: 1; font-size: 12px; color: var(--ink-3); }
+.dr .n { grid-row: 1 / span 2; grid-column: 2; align-self: center; font: 600 18px var(--mono); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.dr.ok .n { color: var(--good); } .dr.flag .n { color: var(--warn); }
+.dr.ok .l::before { content: "✓ "; color: var(--good); } .dr.flag .l::before { content: "⚠ "; color: var(--warn); }
+.diag-cases { border-top: 1px solid var(--line); }
+.diag-cases:empty { display: none; }
+.dc-h { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 20px 6px; gap: 12px; }
+.dc-h b { font-size: 14px; } .dc-h small { color: var(--ink-3); font-size: 12px; }
+.dc { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 20px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+.dc:hover { background: var(--surface-2); } .dc.on { background: var(--sunken); }
+.dc time { font: 12px var(--mono); color: var(--ink-3); } .dc .t { color: var(--ink); } .dc .m { color: var(--ink-3); font-size: 12px; }
+.dc .src { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+.pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 20px 16px; font-size: 12.5px; color: var(--ink-3); }
+.pager button { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r-sm); padding: 5px 10px; cursor: pointer; }
+.pager button:disabled { opacity: .4; cursor: default; }
+.dcard { margin: 0 20px 18px; padding: 16px 18px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); font-size: 13px; }
+.dcard:empty { display: none; }
+.dcard h4 { margin: 0 0 8px; font-size: 15px; }
+.dcard dl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; margin: 10px 0; }
+.dcard dt { color: var(--ink-3); } .dcard dd { margin: 0; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.dcard .why { padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--ink); margin: 8px 0; }
+.dcard .why.ok { background: var(--sales-soft); }
+.dcard blockquote { margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--surface); color: var(--ink-2); }
+.dcard .txt { max-height: 180px; overflow: auto; white-space: pre-wrap; color: var(--ink-2); background: var(--surface); padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); }
+.dcard .evs { display: grid; gap: 6px; margin-top: 8px; }
+.dcard .evs a, .dcard a.link { color: var(--sales); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 900px) { .diag-cols { grid-template-columns: 1fr; } .diag-cols > div + div { border-left: 0; border-top: 1px solid var(--line); } .dc { grid-template-columns: 1fr; } .dcard dl { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
@@ -293,11 +340,11 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
   </section>
 
   <section class="funnel" aria-label="Конвейер обработки">
-    <div class="stage"><div class="step">01 · ИСТОЧНИКИ</div><div class="k">Документов обработано</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
-    <div class="stage"><div class="step">02 · ИЗВЛЕЧЕНИЕ</div><div class="k">Событий найдено</div><div class="v num" id="tEvents">0</div><div class="gauge"><b id="gEvents"></b></div><div class="sub" id="sEvents">&nbsp;</div></div>
-    <div class="stage filtered"><div class="step">03 · ПРОВЕРКА</div><div class="k">Отсеяно проверкой</div><div class="v num" id="tFiltered">0</div><div class="gauge"><b id="gFiltered"></b></div><div class="sub" id="sFiltered">&nbsp;</div></div>
+    <div class="stage"><div class="step">01 · СБОРЩИК</div><div class="k">Сырых новостей</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
+    <div class="stage"><div class="step">02 · ФИЛЬТР + ПАРСЕР</div><div class="k">Событий компаний</div><div class="v num" id="tEvents">0</div><div class="gauge"><b id="gEvents"></b></div><div class="sub" id="sEvents">&nbsp;</div></div>
+    <div class="stage filtered"><div class="step">03 · МАППЕР + ВАЛИДАТОР</div><div class="k">Отсеяно проверкой</div><div class="v num" id="tFiltered">0</div><div class="gauge"><b id="gFiltered"></b></div><div class="sub" id="sFiltered">&nbsp;</div></div>
     <div class="stage sales"><div class="step">04 · ПРАВИЛА</div><div class="k"><i class="sw" style="background:var(--sales)"></i>Сигналы продаж</div><div class="v num" id="tSales">0</div><div class="gauge"><b id="gSales"></b></div><div class="sub" id="sSales">&nbsp;</div></div>
-    <div class="stage risk"><div class="step">05 · РИСКИ</div><div class="k"><i class="sw" style="background:var(--risk)"></i>Риск-сигналы</div><div class="v num" id="tRisk">0</div><div class="gauge"><b id="gRisk"></b></div><div class="sub" id="sRisk">&nbsp;</div></div>
+    <div class="stage risk"><div class="step">05 · ПРАВИЛА · РИСКИ</div><div class="k"><i class="sw" style="background:var(--risk)"></i>Риск-сигналы</div><div class="v num" id="tRisk">0</div><div class="gauge"><b id="gRisk"></b></div><div class="sub" id="sRisk">&nbsp;</div></div>
   </section>
 
   <div class="grid">
@@ -332,6 +379,11 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
       </section>
 
       <section class="panel">
+        <div class="panel-h"><h2>Scheduler: таблицы и статусы</h2><small>стадии связаны статусами</small></div>
+        <div class="sources"><div class="src-list stages-list" id="stageList"></div></div>
+      </section>
+
+      <section class="panel">
         <div class="panel-h"><h2>Журнал проверки</h2><small>почему событие не стало сигналом</small></div>
         <div class="log-tabs" id="logTabs"></div>
         <div id="log"></div>
@@ -339,7 +391,28 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
     </aside>
   </div>
 
-  <footer class="foot"><span>Прототип для кейса ПСБ × МАИ. Только открытые источники.</span><span>API: <span class="mono">/api/records · /api/events · /api/stream</span></span></footer>
+  <section class="panel diag" id="diag" aria-label="Почему нет сигнала">
+    <div class="panel-h"><h2>Почему нет сигнала</h2><small>от общей цифры до конкретной новости: нажмите на число</small></div>
+    <form class="diag-filters" id="diagFilters" onsubmit="return false">
+      <label>Период <input type="date" name="from"> — <input type="date" name="to"></label>
+      <label>Источник <select name="source"><option value="">все</option></select></label>
+      <label>Стадия <select name="stage"><option value="">все</option></select></label>
+      <label>Тип события <select name="event_type"><option value="">все</option></select></label>
+      <label class="chk"><input type="checkbox" name="risk"> Только риски</label>
+    </form>
+    <div class="diag-cols">
+      <div><h3>По документам <small id="dDocTotal"></small></h3>
+        <div class="hint">Один документ — одна строка, даже если в нём несколько событий. Документы с нулём событий — здесь, для поиска пропусков парсера.</div>
+        <div id="dDocs"></div></div>
+      <div><h3>По событиям <small id="dEvTotal"></small></h3>
+        <div class="hint">Каждое событие компании отдельно: из одного документа одно может пройти, другое — отсеяться.</div>
+        <div id="dEvents"></div></div>
+    </div>
+    <div class="diag-cases" id="diagCases"></div>
+    <div class="dcard" id="diagCard"></div>
+  </section>
+
+  <footer class="foot"><span>Прототип для кейса ПСБ × МАИ. Только открытые источники.</span><span>API: <span class="mono">/api/records · /api/triggers · /api/diagnostics · /api/stream</span></span></footer>
 </div>
 <div id="tip" role="tooltip"></div>
 <div id="toast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span></span></div>
@@ -406,14 +479,13 @@ function recHTML(r, i) {
       <p class="headline">${esc(e.title)}</p>
       <div class="chips">${chips}</div>
       <div class="meta">
-        <span class="conf ${conf < 80 ? "mid" : ""}" data-tip="Эвристическая оценка источников события">доверие к источникам <span class="bars">${[0,1,2,3,4].map((n) => `<i class="${n < filled ? "f" : ""}"></i>`).join("")}</span><b>${conf}%</b></span>
+        <span class="conf ${conf < 80 ? "mid" : ""}" data-tip="Уверенность проверки события">уверенность <span class="bars">${[0,1,2,3,4].map((n) => `<i class="${n < filled ? "f" : ""}"></i>`).join("")}</span><b>${conf}%</b></span>
         <span>источник: ${srcs}</span>
         <button class="why-btn" aria-expanded="${open.has(r.record_id)}">Почему сработал триггер ${I.chev}</button>
       </div>
       <div class="explain"><div><div class="in">
         <ol>${e.reasons.map((x) => `<li><span>${esc(x)}</span></li>`).join("")}${r.triggers.map((t) => `<li><span><b>${esc(t.rule_id)}</b> · ${esc(t.why)}</span></li>`).join("")}</ol>
         ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ""}
-        ${r.manager_question ? `<p class="desc"><b>Вопрос менеджера</b> · ${esc(r.manager_question)}</p>` : ""}
         <details><summary>Запись потока в JSON</summary><pre class="json">${esc(JSON.stringify(r, null, 2))}</pre></details>
       </div></div></div>
     </div>
@@ -443,7 +515,10 @@ function setGauge(id, v, max) { $(id).style.width = (max ? Math.max(v ? 2 : 0, (
 function renderTiles() {
   const p = stats.pipeline || {};
   const signals = records.filter((r) => r.record_type === "signal");
-  const sales = signals.filter((r) => kindOf(r) === "sales").length, risk = signals.filter((r) => kindOf(r) === "risk").length;
+  // активные сигналы по всей БД (не только по последним 300 записям ленты)
+  const act = stats.active_signals;
+  const sales = act ? act.sales : signals.filter((r) => kindOf(r) === "sales").length;
+  const risk = act ? act.risk : signals.filter((r) => kindOf(r) === "risk").length;
   const docs = Object.values(stats.documents || {}).reduce((a, b) => a + b, 0) || p.documents || 0;
   const evCount = Math.max(events.size, Object.values(stats.event_status || {}).reduce((a, b) => a + b, 0));
   const statusCounts = Object.keys(stats.event_status || {}).length ? stats.event_status
@@ -456,13 +531,27 @@ function renderTiles() {
   setGauge("#gSales", sales, evCount); setGauge("#gRisk", risk, evCount);
   const pct = (a, b) => b ? Math.round((a / b) * 100) + "%" : "—";
   $("#sDocs").textContent = `${Object.keys(stats.documents || {}).length || "—"} источников`;
-  $("#sEvents").textContent = `${pct(evCount, docs)} документов содержат событие`;
+  $("#sEvents").textContent = docs ? `из ${fmt(docs)} сырых новостей` : "—";
   $("#sFiltered").textContent = `${pct(filtered, evCount)} событий не прошли`;
   $("#sSales").textContent = `${pct(sales, evCount)} событий → оффер`;
   $("#sRisk").textContent = risk ? `${pct(risk, evCount)} событий → риск` : "пока не было";
   $("#cSales").textContent = sales || ""; $("#cRisk").textContent = risk || "";
   const retr = records.length - signals.length; $("#cRetr").textContent = retr || "";
-  renderSources();
+  renderSources(); renderStages();
+}
+
+const STAGE_ROWS = [
+  ["сборщик → raw_news", "raw_news", { new: "new · ждёт парсера", processed: "processed" }],
+  ["парсер → маппер → валидатор: company_events", "company_events", { pending: "pending · ждёт маппера", mapped: "mapped · ждёт валидатора", not_found: "not_found · не в реестре МСП", validated: "validated" }],
+  ["правила → ранжировщик: triggers", "triggers", { active: "active · с рангом", retracted: "retracted · отозваны" }],
+];
+function renderStages() {
+  const f = stats.funnel; if (!f) return;
+  const v = f.validated || {};
+  $("#stageList").innerHTML = STAGE_ROWS.map(([h, t, labels]) => `<div class="h">${esc(h)}</div>` +
+    Object.entries(labels).map(([k, l]) => `<div><i class="sw" style="background:${k === "not_found" || k === "retracted" ? "var(--risk)" : "var(--sales)"}"></i><span>${esc(l)}</span><b>${fmt((f[t] || {})[k] || 0)}</b></div>`).join("")
+    + (t === "company_events" ? `<div><i class="sw" style="background:var(--ink-3)"></i><span>validated · is_valid = да / нет</span><b>${fmt(v.valid)} / ${fmt(v.invalid)}</b></div>` : "")).join("")
+    + `<div class="h">парсер</div>` + Object.entries(f.parsers || {}).map(([k, n]) => `<div><i class="sw" style="background:var(--ink-3)"></i><span>${esc({ llm: "LLM", rules: "правила", structured: "структурные источники" }[k] || k)}</span><b>${fmt(n)}</b></div>`).join("");
 }
 
 function renderSources() {
@@ -511,7 +600,7 @@ async function loadStats() { try { stats = await (await fetch("/api/stats")).jso
 async function boot() {
   const [recs, evs] = await Promise.all([fetch("/api/records").then((r) => r.json()), fetch("/api/events").then((r) => r.json())]);
   records = Array.isArray(recs) ? recs : []; (Array.isArray(evs) ? evs : []).reverse().forEach((e, i) => events.set(e.id, { ...e, _t: i }));
-  await loadStats(); renderAll(); movePill();
+  await loadStats(); renderAll(); movePill(); loadDiag(); setInterval(loadDiag, 30000);
   const es = new EventSource("/api/stream");
   es.onopen = () => { $("#live").classList.add("on"); $("#liveTxt").textContent = "поток подключён"; };
   es.onerror = () => { $("#live").classList.remove("on"); $("#liveTxt").textContent = "переподключение…"; };
@@ -522,6 +611,88 @@ async function boot() {
   });
   es.addEventListener("event", (m) => { const e = JSON.parse(m.data); events.set(e.id, { ...e, _t: Date.now() }); renderLog(); renderTiles(); loadStats(); });
 }
+
+
+/* --- Почему нет сигнала ----------------------------------------------------------------- */
+const D = { level: null, reason: null, page: 1, item: null, optsLoaded: false };
+const STAGE_RU = { parser: "парсер", mapper: "маппер", validator: "валидатор", rules: "правила", signal: "сигнал", events: "события", unknown: "—" };
+function diagQuery(extra = {}) {
+  const f = new FormData($("#diagFilters")), q = new URLSearchParams();
+  for (const [k, v] of f.entries()) if (v) q.set(k, k === "risk" ? "1" : v);
+  for (const [k, v] of Object.entries(extra)) q.set(k, v);
+  return q.toString();
+}
+function diagRow(level, x) {
+  const cls = ["dr", x.reason === "doc_signal" || x.reason === "signal" ? "ok" : "", x.flag ? "flag" : "", D.level === level && D.reason === x.reason ? "on" : ""].join(" ");
+  return `<div class="${cls}" role="button" tabindex="0" data-level="${level}" data-reason="${esc(x.reason)}" title="Показать эти случаи">
+    <div class="l"><span class="st">${esc(x.stage_label)}</span>${esc(x.label)}</div><div class="w">${esc(x.what)}</div><div class="n num">${fmt(x.count)}</div></div>`;
+}
+async function loadDiag() {
+  let d; try { d = await (await fetch("/api/diagnostics?" + diagQuery())).json(); } catch { return; }
+  if (d.error) return;
+  if (!D.optsLoaded) {
+    const f = $("#diagFilters");
+    f.source.insertAdjacentHTML("beforeend", d.options.sources.map((s) => `<option value="${esc(s)}">${esc(SRC[s] || s)}</option>`).join(""));
+    f.stage.insertAdjacentHTML("beforeend", d.options.stages.map((s) => `<option value="${s.stage}">${esc(s.label)}</option>`).join(""));
+    f.event_type.insertAdjacentHTML("beforeend", d.options.event_types.map((t) => `<option value="${t.type}">${esc(t.label)}${t.risk ? " · риск" : ""}</option>`).join(""));
+    D.optsLoaded = true;
+  }
+  $("#dDocTotal").textContent = `всего документов: ${fmt(d.document.total)}`;
+  $("#dEvTotal").textContent = `всего событий: ${fmt(d.event.total)}`;
+  $("#dDocs").innerHTML = d.document.reasons.map((x) => diagRow("document", x)).join("") || `<div class="empty" style="padding:18px 0">Нет документов по фильтру</div>`;
+  $("#dEvents").innerHTML = d.event.reasons.map((x) => diagRow("event", x)).join("") || `<div class="empty" style="padding:18px 0">Нет событий по фильтру</div>`;
+  if (D.reason) loadCases();
+}
+async function loadCases() {
+  const r = await (await fetch("/api/diagnostics/list?" + diagQuery({ level: D.level, reason: D.reason, page: D.page, per_page: 20 }))).json();
+  if (r.error) return;
+  const head = `<div class="dc-h"><b>${esc(r.label)} — ${fmt(r.total)}</b><small>${D.level === "document" ? "документы" : "события"} · страница ${r.page} из ${r.pages}</small></div>`;
+  const rows = r.items.map((x) => `<div class="dc ${D.item === x.id ? "on" : ""}" role="button" tabindex="0" data-id="${esc(x.id)}">
+      <time>${esc(when(x.published_at || x.event_date))}</time>
+      <div><div class="t">${esc(x.title || "—")}</div><div class="m">${D.level === "event" ? `${esc(x.event_type)} · ${esc(x.company_name || "компания не указана")}${x.inn ? " · ИНН " + esc(x.inn) : ""} · стадия: ${esc(STAGE_RU[x.stage] || x.stage)}` : `событий: ${x.n_events ?? 0}${x.parser_used ? " · парсер: " + esc(x.parser_used) : ""}`}</div></div>
+      <span class="src">${esc(SRC[x.source] || x.source || "")}</span></div>`).join("");
+  const pager = `<div class="pager"><button data-p="${r.page - 1}" ${r.page <= 1 ? "disabled" : ""}>← назад</button><span>${r.page} / ${r.pages}</span><button data-p="${r.page + 1}" ${r.page >= r.pages ? "disabled" : ""}>дальше →</button></div>`;
+  $("#diagCases").innerHTML = head + (rows || `<div class="empty" style="padding:18px">Нет случаев</div>`) + pager;
+}
+function evLine(e) {
+  return `<div><b>${esc(e.label)}</b> · ${esc(e.company_name || "компания не указана")}${e.inn ? " · ИНН " + esc(e.inn) : ""} — <i>${esc(e.reason_label)}</i> (${esc(e.stage_label)}): ${esc(e.explanation)} · <a data-open-event="${esc(e.id)}">открыть событие</a></div>`;
+}
+async function openItem(level, id) {
+  D.item = id;
+  const c = await (await fetch(`/api/diagnostics/item?level=${level}&id=${encodeURIComponent(id)}`)).json();
+  if (c.error) { $("#diagCard").innerHTML = ""; return; }
+  const src = `${esc(SRC[c.source] || c.source)}${c.url ? ` · <a class="link" href="${esc(c.url)}" target="_blank" rel="noopener">открыть источник</a>` : ""}`;
+  if (level === "document") {
+    $("#diagCard").innerHTML = `<h4>${esc(c.title)}</h4>
+      <div class="why ${c.reason === "doc_signal" ? "ok" : ""}"><b>${esc(c.reason_label)}</b>${c.warning ? ` · ⚠ ${esc(c.warning)}` : ""}${c.note ? ` — ${esc(c.note)}` : ""}</div>
+      <dl><dt>Источник</dt><dd>${src}</dd><dt>Дата</dt><dd>${esc(when(c.published_at))}</dd><dt>Парсер</dt><dd>${esc(c.parser_label)}${c.llm_error ? ` (сбой модели: ${esc(c.llm_error)})` : ""}</dd><dt>Событий извлечено</dt><dd>${c.n_events ?? 0}</dd></dl>
+      ${c.events.length ? `<div class="evs">${c.events.map(evLine).join("")}</div>` : ""}
+      <div class="txt">${esc(c.text)}</div>`;
+  } else {
+    const rel = c.related ? `<dt>Связанное событие</dt><dd><a data-open-event="${esc(c.related.id)}">${esc(c.related.title || c.related.id)}</a>${c.related.source ? " · " + esc(SRC[c.related.source] || c.related.source) : ""}</dd>` : "";
+    const comp = c.company ? `${esc(c.company.name)} · ИНН ${esc(c.inn)} · ${c.company.is_msp ? "МСП: " + esc(c.company.msp_category || "да") : "не МСП"}${c.company.region ? " · " + esc(c.company.region) : ""}` : `${esc(c.company_name || "не определена")}${c.inn ? " · ИНН " + esc(c.inn) : ""}`;
+    $("#diagCard").innerHTML = `<h4>${esc(c.label)}: ${esc(c.title)}</h4>
+      <div class="why ${c.reason === "signal" ? "ok" : ""}"><b>${esc(c.reason_label)}</b> · стадия: ${esc(c.stage_label)} — ${esc(c.explanation)}</div>
+      <dl><dt>Источник</dt><dd>${src}</dd><dt>Компания в тексте</dt><dd>${esc(c.company_name || "—")}${c.company_type ? " (" + esc(c.company_type) + ")" : ""}${c.role ? " · роль: " + (c.role === "object" ? "объект" : "субъект") : ""}</dd>
+      <dt>Найденная компания</dt><dd>${comp}</dd><dt>Парсер</dt><dd>${esc(c.parser_label)}</dd>
+      <dt>Цитата</dt><dd>${c.quote ? `<blockquote>${esc(c.quote)}</blockquote>${c.quote_found ? "найдена в тексте источника" : "<b>не найдена в тексте источника</b>"}` : "<b>нет цитаты</b>"}</dd>
+      ${rel}${c.triggers.length ? `<dt>Триггеры</dt><dd>${c.triggers.map((t) => `${esc(t.trigger)} (${t.status === "active" ? "активен, ранг " + (t.rank ?? "—") : "отозван"})`).join("; ")}</dd>` : ""}
+      <dt>Документ</dt><dd><a data-open-doc="${esc(c.raw_id)}">все события этого документа</a></dd></dl>
+      <div class="txt">${esc(c.text)}</div>`;
+  }
+  $("#diagCard").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+}
+$("#diagFilters").addEventListener("change", () => { D.page = 1; loadDiag(); });
+$("#diag").addEventListener("click", (e) => {
+  const row = e.target.closest(".dr");
+  if (row) { D.level = row.dataset.level; D.reason = row.dataset.reason; D.page = 1; D.item = null; $("#diagCard").innerHTML = "";
+    document.querySelectorAll("#diag .dr").forEach((x) => x.classList.toggle("on", x === row)); loadCases(); return; }
+  const pg = e.target.closest(".pager button"); if (pg && !pg.disabled) { D.page = +pg.dataset.p; loadCases(); return; }
+  const ev = e.target.closest("[data-open-event]"); if (ev) { openItem("event", ev.dataset.openEvent); return; }
+  const dc = e.target.closest("[data-open-doc]"); if (dc) { openItem("document", dc.dataset.openDoc); return; }
+  const c = e.target.closest(".dc"); if (c) { document.querySelectorAll("#diag .dc").forEach((x) => x.classList.toggle("on", x === c)); openItem(D.level, c.dataset.id); }
+});
+$("#diag").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".dr, .dc")) e.target.click(); });
 
 /* сегментированный фильтр с плавающей подложкой */
 function movePill() {

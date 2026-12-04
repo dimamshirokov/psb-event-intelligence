@@ -108,7 +108,11 @@ class ZakupkiContractsSource(Source):
     def _get(self, url: str) -> bytes:
         if self.cafile and not Path(self.cafile).exists():
             raise FileNotFoundError(f"нет корневого сертификата Минцифры: {self.cafile} (см. README)")
-        return self.http(url, cafile=self.cafile, limiter=self.limiter, timeout=60)
+        body = self.http(url, cafile=self.cafile, limiter=self.limiter, timeout=60)
+        if body[:200].lstrip().lower().startswith(b"<!doctype html") and "не робот".encode() in body[:2000]:
+            # ЕИС включил антибот-проверку (proof-of-work в браузере). Обходить её не будем.
+            raise RuntimeError("ЕИС отвечает страницей «Проверяем, что вы не робот» — антибот, опрос пропущен")
+        return body
 
     def fetch(self, store: Store) -> list[Document]:
         state = store.get_state(self.name)

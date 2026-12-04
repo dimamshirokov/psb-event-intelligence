@@ -111,21 +111,3 @@ def fmt_rub(value: float | None) -> str:
         if value >= mult:
             return f"{value / mult:.1f}".rstrip("0").rstrip(".") + f" {unit} ₽"
     return f"{value:.0f} ₽"
-
-
-def regional_scope(text: str) -> list[str]:
-    """Явные географические ограничения программы, включая падежные формы."""
-    pattern = (r"\b(?:[а-я-]+(?:ск|цк|жск|шск)[а-я]*\s+(?:кра[йяе]|област[ьи])"
-               r"|республик[аеиуы]\s+[а-я-]+|[а-я-]+\s+автономн\w*\s+округ\w*)\b")
-    regions = re.findall(pattern, norm(text))
-    cities = re.findall(r"(?:в|для предприятий|на территории)\s+(москв[аые]|санкт-петербург[ае]?|севастопол[ьяе])\b", norm(text))
-    return list(dict.fromkeys(regions + cities))
-
-
-def region_matches(region: str, target: str) -> bool:
-    region = norm(region).removeprefix("г.").strip()
-    target = norm(target).removeprefix("г.").strip()
-    if region == norm(target) or region_mentioned(region, target):
-        return True
-    roots = ("москв", "санкт-петербург", "севастопол")
-    return any(region.startswith(root) and norm(target).startswith(root) and " " not in region and " " not in target for root in roots)

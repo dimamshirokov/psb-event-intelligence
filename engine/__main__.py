@@ -1,9 +1,11 @@
-"""Командная строка движка событий.
+"""Командная строка движка событий (Scheduler со стадиями сборщик → парсер → маппер →
+валидатор → правила → ранжировщик).
 
-    python -m engine live [--reset] [--interval 600] [--once]   # реальные источники + дашборд (по умолчанию)
-    python -m engine run [--sources interfax,tass]              # один проход по источникам, без сервера
-    python -m engine watch [--interval 600]                     # опрос по расписанию без дашборда
-    python -m engine stats                                      # счётчики по стадиям и последние сигналы
+    python -m engine live [--reset] [--interval 600] [--once]   # Scheduler + дашборд (по умолчанию)
+    python -m engine run [--sources interfax,tass]              # один полный цикл всех стадий, без сервера
+    python -m engine stage parser [--limit 100]                 # одна стадия над своей очередью
+    python -m engine watch [--interval 600]                     # Scheduler без дашборда
+    python -m engine stats                                      # таблицы и статусы, лучшие триггеры
     python -m engine ingest --title "..." [--text "..."] [--source manual]
     python -m engine init --registry data-XXXX.zip              # (необязательно) загрузить реестр МСП ФНС офлайн
     python -m engine serve                                      # только API + дашборд над текущей БД
@@ -21,14 +23,15 @@ import time
 import webbrowser
 from pathlib import Path
 
-from . import registry
+from . import api, registry
+from . import llm as llm_mod
 from .models import Document
-from .llm import Models
 from .notify import Broker, default_notifiers
-from .pipeline import Engine, load_settings
+from .scheduler import ORDER, STAGES, Scheduler, default_jobs
 from .server import serve
 from .sources import DemoSource, build_sources
 from .sources.fns import FnsClient
+from .stages import Context, load_settings
 from .store import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,14 +41,38 @@ FIXTURES = ROOT / "tests" / "fixtures"
 log = logging.getLogger("engine")
 
 
-def make_engine(db: Path, broker: Broker | None = None, console: bool = True, online: bool = True,
-                use_models: bool = True) -> Engine:
+def make_context(db: Path, sources=None, broker: Broker | None = None, console: bool = True,
+                 online: bool = True, llm: bool | str = True) -> Context:
     settings = load_settings()
     settings["notify"]["jsonl_path"] = str(ROOT / settings["notify"]["jsonl_path"])
-    on_event = (lambda ev: broker.publish("event", ev)) if broker else None
     store = Store(db)
-    return Engine(store, default_notifiers(settings, broker, console), on_event,
-                  online=FnsClient(store) if online else None, models=Models.from_env() if use_models else None)
+    store.migrate_legacy()
+    ctx = Context(store=store, sources=sources or [], online=FnsClient(store) if online else None,
+                  llm=_llm(llm), settings=settings,
+                  notifiers=default_notifiers(settings, broker, console))
+    if broker:
+        def on_event(event_id: str) -> None:
+            rows = store.rows("SELECT * FROM company_events WHERE id=?", (event_id,))
+            if rows:
+                broker.publish("event", api.event_view(store, ctx.catalog, rows[0]))
+        ctx.on_event = on_event
+    if ctx.llm:
+        log.info("парсер новостей: %s, модель %s; структурные источники — без LLM; при сбое — правила",
+                 ctx.llm.provider, ctx.llm.model)
+    else:
+        log.info("парсер новостей: правила config/events.json (LLM не выбрана: --llm, LLM_BASE_URL или GIGACHAT_AUTH_KEY)")
+    return ctx
+
+
+def _llm(choice: bool | str):
+    """True → по окружению (LLM_PROVIDER, по умолчанию auto); False → без LLM; строка — провайдер."""
+    if choice is False:
+        return None
+    try:
+        return llm_mod.from_env(None if choice is True else choice)
+    except ValueError as exc:
+        print(f"Ошибка настройки LLM: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
 def reset_runtime(db: Path) -> None:
@@ -61,35 +88,6 @@ def wipe(db: Path) -> None:
     for p in (db, Path(str(db) + "-wal"), Path(str(db) + "-shm"), ROOT / load_settings()["notify"]["jsonl_path"]):
         if p.exists():
             p.unlink()
-
-
-def poll(engine: Engine, sources) -> int:
-    total = len(engine.retry_pending())
-    for src in sources:
-        t0 = time.time()
-        before = dict(engine.stats)
-        try:
-            docs = src.fetch(engine.store)
-        except Exception as exc:  # недоступный источник не останавливает остальные
-            log.warning("источник %s недоступен: %s", src.name, exc)
-            engine.stats[f"source_errors_{src.name}"] += 1
-            continue
-        recs = engine.ingest(docs)
-        total += len(recs)
-        ev = engine.stats["events"] - before.get("events", 0)
-        log.info("%s: документов %d, событий %d, записей %d (%.0f с)", src.name, len(docs), ev, len(recs), time.time() - t0)
-    return total
-
-
-def watch_loop(engine: Engine, sources, interval: float, stop: threading.Event) -> None:
-    """Опрос по расписанию. Никогда не завершается из-за ошибки: она пишется в лог, опрос продолжается."""
-    while not stop.is_set():
-        try:
-            poll(engine, sources)
-        except Exception:
-            engine.stats["poll_errors"] += 1
-            log.exception("сбой опроса источников, повтор через %.0f с", interval)
-        stop.wait(interval)
 
 
 class InstanceLock:
@@ -126,32 +124,37 @@ class InstanceLock:
 
 
 def print_stats(store: Store, limit: int = 10) -> None:
+    f = api.funnel(store)
     docs = store.doc_counts()
-    st = store.event_status_counts()
-    print("Обработка документов:", store.processing_counts())
-    recs = store.list_records(10_000)
-    print("Документы по источникам:", docs, "всего", sum(docs.values()))
-    print("События по статусам:", st, "всего", sum(st.values()))
-    print(f"Компании в БД: {store.count_companies()} (из них МСП: {store.count_companies(msp_only=True)})")
-    print(f"Записи в потоке: {len(recs)} (signal: {sum(r['record_type'] == 'signal' for r in recs)}, "
-          f"retraction: {sum(r['record_type'] == 'retraction' for r in recs)})")
-    for r in recs[:limit]:
-        c = r["company"]
-        print(f"  {r['inn']} {c['name']} [{c.get('msp_category')}, ОКВЭД {c.get('okved')}, {c.get('region')}] "
-              f"{r['event']['type']} conf={r['event']['confidence']} → "
-              f"{'; '.join(t['name'] for t in r['triggers'])} | {r['event']['sources'][0]['url']}")
+    print("raw_news (сырые новости) по статусам:", f["raw_news"], "| по источникам:", docs)
+    print("company_events по статусам:", f["company_events"], "| валидные/невалидные:", f["validated"],
+          "| парсер:", f["parsers"])
+    print("triggers по статусам:", f["triggers"], "| виды:", f["trigger_kinds"])
+    print(f"Компании в БД: {store.count_companies():,} (из них МСП: {store.count_companies(msp_only=True):,})")
+    print(f"Лучшие триггеры (ранжировщик):")
+    for t in api.list_triggers(store, limit):
+        if t["status"] != "active":
+            continue
+        print(f"  #{t['rank']} score={t['score']} ИНН {t['inn']} {t['company'] or ''} | {t['event_type']} → "
+              f"{t['trigger']} | {t['event_date']} | {t['url']}")
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m engine", description="ПСБ: интеллектуальный движок событий МСП")
     ap.add_argument("--db", type=Path, default=None, help=f"по умолчанию {DEFAULT_DB.relative_to(ROOT)}")
     ap.add_argument("--offline", action="store_true", help="не обращаться к ЕГРЮЛ/реестру МСП онлайн")
+    ap.add_argument("--no-llm", action="store_true", help="парсер только на правилах, даже если LLM настроена")
+    ap.add_argument("--llm", choices=("auto", "gigachat", "local", "none"), default=None,
+                    help="парсер новостей: gigachat (GIGACHAT_AUTH_KEY), local (LLM_BASE_URL, LLM_MODEL), "
+                         "none — правила; по умолчанию LLM_PROVIDER или auto")
     sub = ap.add_subparsers(dest="cmd")
 
     p = sub.add_parser("live", help="реальные источники + дашборд (по умолчанию)")
     p.add_argument("--reset", action="store_true",
                    help="очистить накопленные события, поток и кэши (загруженный реестр МСП сохраняется)")
     p.add_argument("--once", action="store_true", help="один проход по источникам без сервера, затем статистика")
+    p.add_argument("--reprocess", action="store_true",
+                   help="пересчитать события по уже собранным документам (коды причин для диагностики)")
     for q in (p, sub.add_parser("serve"), sub.add_parser("replay", help="синтетический поток из tests/fixtures")):
         q.add_argument("--host", default="127.0.0.1")
         q.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
@@ -165,6 +168,11 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("run")
     p.add_argument("--sources", default=None)
+
+    p = sub.add_parser("stage", help="запустить одну стадию над её очередью")
+    p.add_argument("name", choices=ORDER)
+    p.add_argument("--limit", type=int, default=500)
+    p.add_argument("--sources", default=None, help="для collector")
 
     p = sub.add_parser("watch")
     p.add_argument("--sources", default=None)
@@ -186,7 +194,8 @@ def main(argv: list[str] | None = None) -> None:
     names = args.sources.split(",") if getattr(args, "sources", None) else None
     cfg_interval = float(json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))["poll_interval_sec"])
     online = not args.offline
-    if args.cmd in ("live", "serve", "replay", "watch", "run", "init", "ingest"):
+    use_llm = False if args.no_llm else (args.llm or True)
+    if args.cmd in ("live", "serve", "replay", "watch", "run", "init", "ingest", "stage"):
         _lock = InstanceLock(db)  # noqa: F841 — держим до выхода процесса
         _lock.acquire()
 
@@ -204,58 +213,70 @@ def main(argv: list[str] | None = None) -> None:
         print_stats(Store(db), limit=20)
         return
 
+    if args.cmd == "live" and getattr(args, "reprocess", False):
+        print(f"Документов к повторной обработке: {Store(db).reprocess()}")
     if args.cmd == "run" or (args.cmd == "live" and args.once):
         if getattr(args, "reset", False):
             reset_runtime(db)
-        engine = make_engine(db, online=online)
-        poll(engine, build_sources(names))
-        print(f"Готово. Счётчики прохода: {dict(engine.stats)}; запросов к ФНС: "
-              f"{engine.resolver.online.calls if engine.resolver.online else 0}")
-        print_stats(engine.store)
+        ctx = make_context(db, build_sources(names), online=online, llm=use_llm)
+        t0 = time.time()
+        counts = Scheduler(ctx, default_jobs()).run_cycle()
+        print(f"Цикл Scheduler за {time.time() - t0:.0f} с. Обработано по стадиям: {counts}")
+        print(f"Счётчики: {ctx.stats}; запросов к ФНС: {ctx.online.calls if ctx.online else 0}; "
+              f"к LLM: {ctx.llm.calls if ctx.llm else 0}")
+        print_stats(ctx.store)
+        return
+
+    if args.cmd == "stage":
+        ctx = make_context(db, build_sources(names) if args.name == "collector" else [], online=online, llm=use_llm)
+        n = STAGES[args.name](ctx) if args.name == "collector" else STAGES[args.name](ctx, args.limit)
+        print(f"Стадия {args.name}: обработано {n}. Счётчики: {ctx.stats}")
         return
 
     if args.cmd == "ingest":
-        engine = make_engine(db, online=online)
-        recs = engine.ingest([Document(source=args.source, source_type="news", title=args.title,
-                                       text=args.text, url=args.url)])
-        print(f"Записей в поток: {len(recs)}. События: {dict(engine.stats)}")
-        for e in engine.store.list_events(5):
-            print(f"  {e['status']}: {e['type']} ИНН {e['inn']} — {'; '.join(e['reasons'])}")
+        ctx = make_context(db, online=online, llm=use_llm)
+        doc = Document(source=args.source, source_type="news", title=args.title, text=args.text, url=args.url)
+        ctx.store.add_raw(doc)
+        Scheduler(ctx).run_cycle(collect=False)
+        for e in ctx.store.rows("SELECT * FROM company_events WHERE raw_id=?", (doc.id,)):
+            v = api.event_view(ctx.store, ctx.catalog, e)
+            print(f"  {v['status']}: {e['event_type']} «{e['company_name']}» ИНН {e['inn']} — {'; '.join(v['reasons'])}")
+        print(f"Счётчики: {ctx.stats}")
         return
 
     if args.cmd == "watch":
-        engine = make_engine(db, online=online)
+        ctx = make_context(db, build_sources(names), online=online, llm=use_llm)
         interval = args.interval or cfg_interval
-        print(f"Автономный режим, опрос каждые {interval:.0f} с. Ctrl+C — выход.")
+        print(f"Scheduler без дашборда: сбор каждые {interval:.0f} с, стадии каждые 5 с. Ctrl+C — выход.")
         try:
-            watch_loop(engine, build_sources(names), interval, threading.Event())
+            Scheduler(ctx, default_jobs(interval)).run_forever(threading.Event())
         except KeyboardInterrupt:
             pass
         return
 
-    # live / serve / replay: дашборд + фоновый опрос
+    # live / serve / replay: дашборд + Scheduler в фоне
     broker = Broker()
     if args.cmd == "replay":
         wipe(db)
         n = registry.load(Store(db), FIXTURES / "msp_demo.csv")
         print(f"Синтетический реестр: {n} компаний (вымышленные, только для отладки) → {db}")
-        engine = make_engine(db, broker, online=False, use_models=False)
-        sources = [DemoSource("demo", FIXTURES / "demo_feed.jsonl", batch=2)]
+        ctx = make_context(db, [DemoSource("demo", FIXTURES / "demo_feed.jsonl", batch=2)], broker,
+                           online=False, llm=use_llm)
         interval = args.interval or 4.0
     else:
         if args.cmd == "live" and args.reset:
             reset_runtime(db)
-        engine = make_engine(db, broker, online=online)
-        sources = build_sources(names) if args.cmd == "live" else []
+        ctx = make_context(db, build_sources(names) if args.cmd == "live" else [], broker, online=online, llm=use_llm)
         interval = args.interval or cfg_interval
-    httpd = serve(engine, broker, args.host, args.port)
+    sched = Scheduler(ctx, default_jobs(interval))
+    httpd = serve(sched, broker, args.host, args.port)
     url = f"http://{args.host}:{args.port}/"
     print(f"Дашборд: {url}  БД: {db}")
     stop = threading.Event()
-    if sources:
-        print(f"Источники: {', '.join(s.name for s in sources)}; опрос каждые {interval:.0f} с")
-        threading.Thread(target=lambda: (time.sleep(2), watch_loop(engine, sources, interval, stop)),
-                         daemon=True).start()
+    if ctx.sources:
+        print(f"Scheduler: источники {', '.join(s.name for s in ctx.sources)}; сбор каждые {interval:.0f} с, "
+              f"стадии парсер → маппер → валидатор → правила → ранжировщик каждые 5 с")
+        threading.Thread(target=lambda: (time.sleep(2), sched.run_forever(stop)), daemon=True).start()
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:

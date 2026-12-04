@@ -2,21 +2,42 @@
   "verification": {
     "_comment": "Доверие к источникам (0..1). Уверенность события = 1 - Π(1 - доверие) по независимым источникам.",
     "trust_by_source": {
-      "egrul": 0.97, "msp": 0.97, "fns": 0.97, "kad": 0.95, "fssp": 0.95, "zakupki": 0.97,
-      "hh": 0.85, "rbc": 0.7, "ria": 0.7, "interfax": 0.7, "tass": 0.7,
-      "kommersant": 0.7, "vedomosti": 0.7, "cnews": 0.6, "new_retail": 0.6, "retail_ru": 0.6, "72ru": 0.6
+      "egrul": 0.97,
+      "msp": 0.97,
+      "fns": 0.97,
+      "kad": 0.95,
+      "fssp": 0.95,
+      "zakupki": 0.97,
+      "hh": 0.85,
+      "rbc": 0.7,
+      "ria": 0.7,
+      "interfax": 0.7,
+      "tass": 0.7,
+      "kommersant": 0.7,
+      "vedomosti": 0.7,
+      "cnews": 0.6,
+      "new_retail": 0.6,
+      "retail_ru": 0.6,
+      "72ru": 0.6
     },
     "trust_by_source_type": {
-      "registry": 0.95, "court": 0.95, "fssp": 0.95, "procurement": 0.95,
-      "vacancies": 0.8, "news": 0.5, "manual": 0.5
+      "registry": 0.95,
+      "court": 0.95,
+      "fssp": 0.95,
+      "procurement": 0.95,
+      "vacancies": 0.8,
+      "news": 0.5,
+      "manual": 0.5
     },
-    "official_source_types": ["registry", "court", "fssp", "procurement"],
+    "official_source_types": [
+      "registry",
+      "court",
+      "fssp",
+      "procurement"
+    ],
     "hedge_factor": 0.6,
     "confirm_threshold": 0.6,
     "dedup_window_days": 30
-  },
-  "rules": {
-    "risk_context_days": 90
   },
   "notify": {
     "jsonl_path": "output/stream.jsonl",

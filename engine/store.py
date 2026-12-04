@@ -7,15 +7,12 @@ busy_timeout 10 с. Каждый поток читает через своё с�
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
 import json
 import logging
 import sqlite3
 import threading
 import time
 from pathlib import Path
-
-from .textutil import region_matches
 
 log = logging.getLogger("engine.store")
 BUSY_TIMEOUT_MS = 10_000
@@ -30,24 +27,45 @@ CREATE TABLE IF NOT EXISTS companies (
 );
 CREATE INDEX IF NOT EXISTS ix_companies_norm ON companies(norm_name);
 CREATE INDEX IF NOT EXISTS ix_companies_okved ON companies(okved);
-CREATE TABLE IF NOT EXISTS documents (
-    id TEXT PRIMARY KEY, source TEXT, source_type TEXT, url TEXT, published_at TEXT,
-    title TEXT, text TEXT, meta TEXT, ingested_at TEXT DEFAULT CURRENT_TIMESTAMP
+-- 1. сборщик → «сырые новости»: status new → processed (фильтр + парсер)
+CREATE TABLE IF NOT EXISTS raw_news (
+    id TEXT PRIMARY KEY, source TEXT, source_type TEXT, url TEXT, title TEXT, text TEXT,
+    published_at TEXT, meta TEXT, status TEXT DEFAULT 'new', n_events INTEGER, note TEXT,
+    fetched_at TEXT DEFAULT CURRENT_TIMESTAMP, processed_at TEXT
 );
-CREATE TABLE IF NOT EXISTS events (
-    id TEXT PRIMARY KEY, type TEXT, inn TEXT, status TEXT, confidence REAL,
-    date TEXT, ref TEXT, title TEXT, data TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+CREATE INDEX IF NOT EXISTS ix_raw_status ON raw_news(status);
+-- 2. фильтр + парсер → «company events»: pending → (маппер) mapped | not_found → (валидатор) validated
+CREATE TABLE IF NOT EXISTS company_events (
+    id TEXT PRIMARY KEY, raw_id TEXT, parent_id TEXT,
+    company_name TEXT, company_type TEXT, role TEXT, location TEXT, inn TEXT, alt_names TEXT,
+    event_type TEXT, event_date TEXT, amount REAL, ref TEXT, okved_targets TEXT,
+    quote TEXT, confidence REAL, parser TEXT, negated INTEGER DEFAULT 0, hedged INTEGER DEFAULT 0,
+    source TEXT, source_type TEXT, url TEXT, title TEXT,
+    status TEXT DEFAULT 'pending', map_reason TEXT,
+    is_valid INTEGER, validation_reason TEXT, awaiting INTEGER DEFAULT 0, sources TEXT,
+    ruled_at TEXT, rules_note TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_events_key ON events(inn, type);
-CREATE TABLE IF NOT EXISTS records (
-    id TEXT PRIMARY KEY, kind TEXT, inn TEXT, event_id TEXT, emitted_at TEXT, data TEXT
+CREATE INDEX IF NOT EXISTS ix_ce_status ON company_events(status);
+CREATE INDEX IF NOT EXISTS ix_ce_key ON company_events(inn, event_type);
+-- 5. правила → «triggers»; 6. ранжировщик проставляет score и rank
+CREATE TABLE IF NOT EXISTS triggers (
+    id TEXT PRIMARY KEY, event_id TEXT, inn TEXT, event_type TEXT, trigger TEXT, kind TEXT,
+    event_date TEXT, explanation TEXT, rule_id TEXT, rule_source TEXT,
+    status TEXT DEFAULT 'active', score REAL, rank INTEGER,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS ix_tr_event ON triggers(event_id);
 CREATE TABLE IF NOT EXISTS source_state (source TEXT PRIMARY KEY, state TEXT);
 CREATE TABLE IF NOT EXISTS lookup_cache (key TEXT PRIMARY KEY, value TEXT, fetched_at REAL);
 """
 # колонки, добавленные после первой версии схемы: старые БД догоняются ALTER TABLE
 _MIGRATIONS = {
-    "ogrn": "TEXT", "is_msp": "INTEGER DEFAULT 1", "origin": "TEXT DEFAULT 'registry'", "checked_at": "TEXT",
+    "companies": {"ogrn": "TEXT", "is_msp": "INTEGER DEFAULT 1", "origin": "TEXT DEFAULT 'registry'",
+                  "checked_at": "TEXT"},
+    # диагностика «Почему нет сигнала»: машинные коды исхода в момент решения (старые записи — NULL)
+    "raw_news": {"parser_used": "TEXT", "outcome_code": "TEXT", "llm_error": "TEXT"},
+    "company_events": {"reason_code": "TEXT", "reason_detail": "TEXT", "related_event_id": "TEXT"},
 }
 
 COMPANY_FIELDS = (
@@ -59,7 +77,6 @@ COMPANY_FIELDS = (
 
 def _connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False)
-    conn.create_function("region_matches", 2, lambda r, t: region_matches(r or "", t), deterministic=True)
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
     return conn
@@ -79,6 +96,21 @@ def _retry(fn):
             time.sleep(delay)
 
 
+def _now() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _enc(v):
+    """dict/list → JSON-строка, bool → 0/1; остальное как есть."""
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, bool):
+        return int(v)
+    return v
+
+
 class Store:
     def __init__(self, path: str | Path = "data/engine.db") -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -93,20 +125,16 @@ class Store:
                 log.warning("SQLite не перешла в режим WAL (%s), возможны блокировки", mode)
             self.db.execute("PRAGMA synchronous=NORMAL")
             _retry(lambda: self.db.executescript(SCHEMA))
-            have = {r["name"] for r in self.db.execute("PRAGMA table_info(companies)")}
-            for col, typ in _MIGRATIONS.items():
-                if col not in have:
-                    self.db.execute(f"ALTER TABLE companies ADD COLUMN {col} {typ}")
-            cols = {r["name"] for r in self.db.execute("PRAGMA table_info(documents)")}
-            if "processing" not in cols:
-                self.db.execute("ALTER TABLE documents ADD COLUMN processing TEXT NOT NULL DEFAULT 'done'")
-            if "last_error" not in cols:
-                self.db.execute("ALTER TABLE documents ADD COLUMN last_error TEXT")
+            for table, cols in _MIGRATIONS.items():
+                have = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+                for col, typ in cols.items():
+                    if col not in have:
+                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_raw ON company_events(raw_id)")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_reason ON company_events(reason_code)")
             self.db.commit()
 
     def _reader(self) -> sqlite3.Connection:
-        if getattr(self._local, "transaction", False):
-            return self.db
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = _connect(self.path)
@@ -128,26 +156,8 @@ class Store:
     def _q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         return _retry(lambda: self._reader().execute(sql, args).fetchall())
 
-    @contextmanager
-    def transaction(self):
-        """Изменения одного документа видны читателям вместе с отметкой об успехе."""
-        with self.lock:
-            self.db.execute("BEGIN IMMEDIATE")
-            self._local.transaction = True
-            try:
-                yield
-                self.db.commit()
-            except BaseException:
-                self.db.rollback()
-                raise
-            finally:
-                self._local.transaction = False
-
     def _write(self, fn):
         """Запись под замком через соединение-писатель, с откатом при ошибке и повтором при блокировке."""
-        if getattr(self._local, "transaction", False):
-            return fn(self.db)
-
         def go():
             with self.lock:
                 try:
@@ -185,7 +195,7 @@ class Store:
         return [(r["norm_name"], r["inn"]) for r in self._q(f"SELECT norm_name, inn FROM companies{where}")]
 
     def companies_by_okved(self, prefixes: list[str], registry_only: bool = True,
-                           limit: int | None = None, regions: list[str] | None = None) -> tuple[list[dict], int]:
+                           limit: int | None = None) -> tuple[list[dict], int]:
         """(компании, всего найдено) загруженного реестра МСП с ОКВЭД из списка.
 
         Компании, найденные онлайн по отдельным новостям, — случайная выборка, раскладывать на
@@ -194,9 +204,6 @@ class Store:
         extra = " AND is_msp=1 AND COALESCE(origin,'registry') LIKE 'registry%'" if registry_only else ""
         where = " OR ".join("(okved >= ? AND okved < ?)" for _ in prefixes)
         args: list = [x for p in prefixes for x in (p, p + "~")]
-        if regions:
-            extra += " AND (" + " OR ".join("region_matches(region, ?)" for _ in regions) + ")"
-            args.extend(regions)
         total = self._q(f"SELECT COUNT(*) c FROM companies WHERE ({where}){extra}", tuple(args))[0]["c"]
         order = (" ORDER BY CASE msp_category WHEN 'среднее' THEN 0 WHEN 'малое' THEN 1 ELSE 2 END,"
                  " COALESCE(employees,0) DESC")
@@ -215,7 +222,7 @@ class Store:
         """Watchlist для коннекторов hh и ФНС: компании МСП, по которым движок уже видел события
         (не весь реестр — в нём миллионы записей), сначала недавние."""
         rows = self._q(
-            "SELECT c.* FROM companies c JOIN (SELECT inn, MAX(updated_at) u FROM events WHERE inn IS NOT NULL"
+            "SELECT c.* FROM companies c JOIN (SELECT inn, MAX(updated_at) u FROM company_events WHERE inn IS NOT NULL"
             " GROUP BY inn) e ON e.inn=c.inn WHERE c.is_msp=1 AND COALESCE(c.status,'active') NOT LIKE 'liquidated%'"
             " ORDER BY e.u DESC LIMIT ?", (limit,))
         return [dict(r) for r in rows]
@@ -240,7 +247,7 @@ class Store:
     def reset_runtime(self) -> None:
         """Очистить накопленные документы, события, поток и кэши, сохранив загруженный реестр МСП."""
         def go(db):
-            for t in ("documents", "events", "records", "source_state", "lookup_cache"):
+            for t in ("raw_news", "company_events", "triggers", "source_state", "lookup_cache"):
                 db.execute(f"DELETE FROM {t}")
             db.execute("DELETE FROM companies WHERE COALESCE(origin,'registry') NOT LIKE 'registry%'")
             db.execute("UPDATE companies SET origin='registry' WHERE origin!='registry'")
@@ -261,72 +268,63 @@ class Store:
         self._x("INSERT OR REPLACE INTO lookup_cache VALUES (?,?,?)",
                 (key, json.dumps(value, ensure_ascii=False), time.time()))
 
-    # --- документы -------------------------------------------------------------
-    def add_document(self, doc, processing="done") -> bool:
-        """False, если такой документ уже обрабатывался (дубль на уровне источника)."""
-        return self._x(
-            "INSERT OR IGNORE INTO documents (id, source, source_type, url, published_at, title, text, meta, processing)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (doc.id, doc.source, doc.source_type, doc.url, doc.published_at, doc.title, doc.text,
-             json.dumps(doc.meta, ensure_ascii=False), processing),
-        ) == 1
+    # --- общие операции над таблицами стадий -----------------------------------------
+    def rows(self, sql: str, args: tuple = ()) -> list[dict]:
+        return [dict(r) for r in self._q(sql, args)]
 
-    def pending_documents(self):
-        from .models import Document
-        rows = self._q("SELECT * FROM documents WHERE processing IN ('queued','failed') ORDER BY rowid")
-        return [Document(source=r["source"], source_type=r["source_type"], title=r["title"], text=r["text"],
-                         published_at=r["published_at"], url=r["url"], meta=json.loads(r["meta"])) for r in rows]
+    def update(self, table: str, row_id: str, **fields) -> None:
+        if table in ("company_events",):
+            fields.setdefault("updated_at", _now())
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self._x(f"UPDATE {table} SET {cols} WHERE id=?", (*[_enc(v) for v in fields.values()], row_id))
 
-    def document_status(self, doc_id):
-        rows = self._q("SELECT processing FROM documents WHERE id=?", (doc_id,))
-        return rows[0]["processing"] if rows else None
+    def insert(self, table: str, row: dict, ignore: bool = True) -> bool:
+        cols = ", ".join(row)
+        verb = "INSERT OR IGNORE" if ignore else "INSERT OR REPLACE"
+        return self._x(f"{verb} INTO {table} ({cols}) VALUES ({', '.join('?' * len(row))})",
+                       tuple(_enc(v) for v in row.values())) == 1
 
-    def mark_document(self, doc_id, state, error=None):
-        self._x("UPDATE documents SET processing=?, last_error=? WHERE id=?", (state, error, doc_id))
-
-    def processing_counts(self):
-        return {r[0]: r[1] for r in self._q("SELECT processing, count(*) FROM documents GROUP BY processing")}
-
-    # --- события ---------------------------------------------------------------
-    def save_event(self, ev) -> None:
-        from dataclasses import asdict
-
-        self._x(
-            "INSERT OR REPLACE INTO events (id, type, inn, status, confidence, date, ref, title, data, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)",
-            (ev.id, ev.type, ev.inn, ev.status, ev.confidence, ev.date, ev.ref, ev.title,
-             json.dumps(asdict(ev), ensure_ascii=False)),
-        )
-
-    def events_for(self, inn: str, types: list[str] | None = None) -> list[dict]:
-        rows = self._q("SELECT data FROM events WHERE inn=? ORDER BY date", (inn,))
-        evs = [json.loads(r["data"]) for r in rows]
-        return [e for e in evs if types is None or e["type"] in types]
-
-    def list_events(self, limit: int = 200) -> list[dict]:
-        rows = self._q("SELECT data FROM events ORDER BY updated_at DESC, date DESC LIMIT ?", (limit,))
-        return [json.loads(r["data"]) for r in rows]
+    def status_counts(self, table: str, by: str = "status") -> dict[str, int]:
+        return {str(r["k"]): r["c"] for r in self._q(f"SELECT {by} k, COUNT(*) c FROM {table} GROUP BY {by}")}
 
     def doc_counts(self) -> dict[str, int]:
-        return {r["source"]: r["c"] for r in self._q("SELECT source, COUNT(*) c FROM documents GROUP BY source")}
+        return self.status_counts("raw_news", "source")
 
-    def event_status_counts(self) -> dict[str, int]:
-        return {r["status"]: r["c"] for r in self._q("SELECT status, COUNT(*) c FROM events GROUP BY status")}
+    def reprocess(self) -> int:
+        """Пересчитать все стадии по уже собранным документам: raw_news → new, события и триггеры удалить.
+        Реестр, кэш ЕГРЮЛ/LLM и состояние коннекторов сохраняются."""
+        def go(db):
+            db.execute("DELETE FROM triggers")
+            db.execute("DELETE FROM company_events")
+            return db.execute("UPDATE raw_news SET status='new', n_events=NULL, note=NULL, outcome_code=NULL,"
+                              " parser_used=NULL, llm_error=NULL, processed_at=NULL").rowcount
+        return self._write(go)
 
-    # --- выходной поток --------------------------------------------------------
-    def add_record(self, rec: dict) -> None:
-        self._x(
-            "INSERT OR REPLACE INTO records (id, kind, inn, event_id, emitted_at, data) VALUES (?,?,?,?,?,?)",
-            (rec["record_id"], rec["record_type"], rec["inn"], rec["event"]["id"], rec["emitted_at"],
-             json.dumps(rec, ensure_ascii=False)),
-        )
+    def migrate_legacy(self) -> int:
+        """Однократно перенести документы прежней схемы (documents) в raw_news(status=new) и удалить
+        старые таблицы documents/events/records: события и триггеры пересчитают новые стадии."""
+        have = {r["name"] for r in self._q("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "documents" not in have:
+            return 0
 
-    def has_record_for(self, event_id: str) -> bool:
-        return bool(self._q("SELECT 1 FROM records WHERE event_id=? AND kind='signal'", (event_id,)))
+        def go(db):
+            n = db.execute("INSERT OR IGNORE INTO raw_news (id, source, source_type, url, title, text, published_at,"
+                           " meta, status, fetched_at) SELECT id, source, source_type, url, title, text, published_at,"
+                           " meta, 'new', ingested_at FROM documents").rowcount
+            for t in ("documents", "events", "records"):
+                db.execute(f"DROP TABLE IF EXISTS {t}")
+            return n
+        n = self._write(go)
+        log.info("миграция: %d документов прежней схемы перенесены в raw_news(new), старые таблицы удалены", n)
+        return n
 
-    def list_records(self, limit: int = 200) -> list[dict]:
-        rows = self._q("SELECT data FROM records ORDER BY emitted_at DESC, rowid DESC LIMIT ?", (limit,))
-        return [json.loads(r["data"]) for r in rows]
+    # --- «сырые новости» --------------------------------------------------------------
+    def add_raw(self, doc) -> bool:
+        """False, если документ уже собран раньше (дубль на уровне источника)."""
+        return self.insert("raw_news", {
+            "id": doc.id, "source": doc.source, "source_type": doc.source_type, "url": doc.url,
+            "title": doc.title, "text": doc.text, "published_at": doc.published_at, "meta": doc.meta,
+        })
 
     # --- состояние коннекторов -------------------------------------------------
     def get_state(self, source: str) -> dict:
