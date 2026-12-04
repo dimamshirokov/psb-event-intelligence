@@ -9,16 +9,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import api
 from .models import Document
 from .notify import Broker
-from .pipeline import Engine
+from .scheduler import Scheduler
 
 log = logging.getLogger("engine.server")
 WEB = Path(__file__).resolve().parent.parent / "web"
 ALLOWED_MANUAL_SOURCES = {"rbc", "ria", "interfax", "tass", "manual"}
 
 
-def make_handler(engine: Engine, broker: Broker):
+def make_handler(sched: Scheduler, broker: Broker):
+    ctx = sched.ctx
+    store, catalog = ctx.store, ctx.catalog
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -62,15 +66,31 @@ def make_handler(engine: Engine, broker: Broker):
             if url.path in ("/", "/index.html"):
                 return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/records":
-                return self._json(engine.store.list_records(limit))
+                return self._json(api.list_records(store, catalog, limit))
             if url.path == "/api/events":
-                return self._json([engine.event_view(e) for e in engine.store.list_events(limit)])
+                return self._json(api.list_events(store, catalog, limit))
+            if url.path == "/api/triggers":
+                return self._json(api.list_triggers(store, limit))
+            if url.path == "/api/raw_news":
+                status = q.get("status", [None])[0]
+                where, args = (" WHERE status=?", (status,)) if status else ("", ())
+                return self._json(store.rows(f"SELECT id, source, url, title, published_at, status, n_events, note"
+                                             f" FROM raw_news{where} ORDER BY rowid DESC LIMIT ?", (*args, limit)))
+            if url.path == "/api/company_events":
+                status = q.get("status", [None])[0]
+                where, args = (" WHERE status=?", (status,)) if status else ("", ())
+                return self._json(store.rows(f"SELECT * FROM company_events{where} ORDER BY rowid DESC LIMIT ?",
+                                             (*args, limit)))
+            if url.path == "/api/funnel":
+                return self._json(api.funnel(store))
             if url.path == "/api/stats":
-                return self._json(self._stats())
+                return self._json(api.stats(store, catalog, dict(ctx.stats)))
             if url.path.startswith("/api/company/"):
                 inn = url.path.rsplit("/", 1)[-1]
-                return self._json({"company": engine.store.company(inn),
-                                   "events": [engine.event_view(e) for e in engine.store.events_for(inn)]})
+                evs = store.rows("SELECT * FROM company_events WHERE inn=? ORDER BY event_date", (inn,))
+                return self._json({"company": store.company(inn),
+                                   "events": [api.event_view(store, catalog, e) for e in evs],
+                                   "triggers": store.rows("SELECT * FROM triggers WHERE inn=?", (inn,))})
             if url.path == "/api/stream":
                 return self._sse()
             self._json({"error": "not found"}, 404)
@@ -88,19 +108,11 @@ def make_handler(engine: Engine, broker: Broker):
             source = body.get("source") if body.get("source") in ALLOWED_MANUAL_SOURCES else "manual"
             doc = Document(source=source, source_type="news", title=title[:300],
                            text=(body.get("text") or "")[:5000], url=(body.get("url") or "")[:500])
-            before = len(engine.store.list_events(10_000))
-            records = engine.ingest([doc])
-            after = len(engine.store.list_events(10_000))
-            self._json({"records": records, "new_events": after - before})
-
-        def _stats(self) -> dict:
-            return {
-                "companies": engine.store.count_companies(),
-                "msp_companies": engine.store.count_companies(msp_only=True),
-                "documents": engine.store.doc_counts(),
-                "event_status": engine.store.event_status_counts(),
-                "pipeline": dict(engine.stats),
-            }
+            store.add_raw(doc)
+            sched.drain()  # ручная новость проходит все стадии сразу
+            evs = store.rows("SELECT * FROM company_events WHERE raw_id=?", (doc.id,))
+            records = [r for r in api.list_records(store, catalog, 10_000) if r["event"]["id"] in {e["id"] for e in evs}]
+            self._json({"records": records, "events": [api.event_view(store, catalog, e) for e in evs]})
 
         def _sse(self):
             self.send_response(200)
@@ -126,7 +138,7 @@ def make_handler(engine: Engine, broker: Broker):
     return Handler
 
 
-def serve(engine: Engine, broker: Broker, host: str, port: int) -> ThreadingHTTPServer:
-    httpd = ThreadingHTTPServer((host, port), make_handler(engine, broker))
+def serve(sched: Scheduler, broker: Broker, host: str, port: int) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(sched, broker))
     httpd.daemon_threads = True
     return httpd

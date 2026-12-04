@@ -65,6 +65,11 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
 
 
+def source_text(title: str, text: str) -> str:
+    """Текст документа, в котором ищутся события и цитаты (заголовок + текст)."""
+    return f"{title}. {text}" if text else title
+
+
 class Extractor:
     def __init__(self, catalog: Catalog | None = None) -> None:
         self.catalog = catalog or Catalog()
@@ -97,17 +102,20 @@ class Extractor:
             ref=m.get("ref"),
             okved_targets=m.get("okved_targets", []),
             negated=bool(m.get("negated")),
+            quote=doc.title,
         )
 
     # --- текст ------------------------------------------------------------------
     def _from_text(self, doc: Document) -> list[Event]:
-        full = norm(f"{doc.title}. {doc.text}")
-        sentences = _sentences(full)
+        raw = source_text(doc.title, doc.text)
+        full = norm(raw)
+        originals = _sentences(raw)  # цитата берётся из исходного текста, сопоставление — по нормализованному
         events: list[Event] = []
         for spec in self.catalog.specs.values():
-            hit = next((s for s in sentences if any(p.search(s) for p in spec.patterns)), None)
-            if hit is None or (spec.requires and not spec.requires.search(full)):
+            quote = next((s for s in originals if any(p.search(norm(s)) for p in spec.patterns)), None)
+            if quote is None or (spec.requires and not spec.requires.search(full)):
                 continue
+            hit = norm(quote)
             etype = spec.type
             if spec.refine and spec.refine[0].search(full):
                 etype = spec.refine[1]
@@ -131,6 +139,7 @@ class Extractor:
                     okved_targets=doc.meta.get("okved_targets", []),
                     negated=any(p.search(scope) for p in self.catalog.denial),
                     hedged=any(p.search(scope) for p in self.catalog.hedge),
+                    quote=quote,
                 )
             )
         # «заключил контракт по итогам тендера» — это победа в тендере, не отдельное событие

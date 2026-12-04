@@ -217,6 +217,8 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
 .src-list div { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
 .src-list div span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .src-list b { font: 500 12px var(--mono); color: var(--ink); }
+.stages-list { grid-template-columns: minmax(0, 1fr); }
+.stages-list .h { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; margin-top: 6px; }
 
 .log-tabs { display: flex; gap: 4px; padding: 10px 16px 8px; flex-wrap: wrap; }
 .log-tabs button { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); padding: 3px 10px; border-radius: 999px; cursor: pointer; font-size: 12px; transition: all .2s; }
@@ -293,11 +295,11 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
   </section>
 
   <section class="funnel" aria-label="Конвейер обработки">
-    <div class="stage"><div class="step">01 · ИСТОЧНИКИ</div><div class="k">Документов обработано</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
-    <div class="stage"><div class="step">02 · ИЗВЛЕЧЕНИЕ</div><div class="k">Событий найдено</div><div class="v num" id="tEvents">0</div><div class="gauge"><b id="gEvents"></b></div><div class="sub" id="sEvents">&nbsp;</div></div>
-    <div class="stage filtered"><div class="step">03 · ПРОВЕРКА</div><div class="k">Отсеяно проверкой</div><div class="v num" id="tFiltered">0</div><div class="gauge"><b id="gFiltered"></b></div><div class="sub" id="sFiltered">&nbsp;</div></div>
+    <div class="stage"><div class="step">01 · СБОРЩИК</div><div class="k">Сырых новостей</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
+    <div class="stage"><div class="step">02 · ФИЛЬТР + ПАРСЕР</div><div class="k">Событий компаний</div><div class="v num" id="tEvents">0</div><div class="gauge"><b id="gEvents"></b></div><div class="sub" id="sEvents">&nbsp;</div></div>
+    <div class="stage filtered"><div class="step">03 · МАППЕР + ВАЛИДАТОР</div><div class="k">Отсеяно проверкой</div><div class="v num" id="tFiltered">0</div><div class="gauge"><b id="gFiltered"></b></div><div class="sub" id="sFiltered">&nbsp;</div></div>
     <div class="stage sales"><div class="step">04 · ПРАВИЛА</div><div class="k"><i class="sw" style="background:var(--sales)"></i>Сигналы продаж</div><div class="v num" id="tSales">0</div><div class="gauge"><b id="gSales"></b></div><div class="sub" id="sSales">&nbsp;</div></div>
-    <div class="stage risk"><div class="step">05 · РИСКИ</div><div class="k"><i class="sw" style="background:var(--risk)"></i>Риск-сигналы</div><div class="v num" id="tRisk">0</div><div class="gauge"><b id="gRisk"></b></div><div class="sub" id="sRisk">&nbsp;</div></div>
+    <div class="stage risk"><div class="step">05 · ПРАВИЛА · РИСКИ</div><div class="k"><i class="sw" style="background:var(--risk)"></i>Риск-сигналы</div><div class="v num" id="tRisk">0</div><div class="gauge"><b id="gRisk"></b></div><div class="sub" id="sRisk">&nbsp;</div></div>
   </section>
 
   <div class="grid">
@@ -332,6 +334,11 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
       </section>
 
       <section class="panel">
+        <div class="panel-h"><h2>Scheduler: таблицы и статусы</h2><small>стадии связаны статусами</small></div>
+        <div class="sources"><div class="src-list stages-list" id="stageList"></div></div>
+      </section>
+
+      <section class="panel">
         <div class="panel-h"><h2>Журнал проверки</h2><small>почему событие не стало сигналом</small></div>
         <div class="log-tabs" id="logTabs"></div>
         <div id="log"></div>
@@ -339,7 +346,7 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
     </aside>
   </div>
 
-  <footer class="foot"><span>Прототип для кейса ПСБ × МАИ. Только открытые источники.</span><span>API: <span class="mono">/api/records · /api/events · /api/stream</span></span></footer>
+  <footer class="foot"><span>Прототип для кейса ПСБ × МАИ. Только открытые источники.</span><span>API: <span class="mono">/api/records · /api/triggers · /api/funnel · /api/stream</span></span></footer>
 </div>
 <div id="tip" role="tooltip"></div>
 <div id="toast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span></span></div>
@@ -455,13 +462,27 @@ function renderTiles() {
   setGauge("#gSales", sales, evCount); setGauge("#gRisk", risk, evCount);
   const pct = (a, b) => b ? Math.round((a / b) * 100) + "%" : "—";
   $("#sDocs").textContent = `${Object.keys(stats.documents || {}).length || "—"} источников`;
-  $("#sEvents").textContent = `${pct(evCount, docs)} документов содержат событие`;
+  $("#sEvents").textContent = docs ? `из ${fmt(docs)} сырых новостей` : "—";
   $("#sFiltered").textContent = `${pct(filtered, evCount)} событий не прошли`;
   $("#sSales").textContent = `${pct(sales, evCount)} событий → оффер`;
   $("#sRisk").textContent = risk ? `${pct(risk, evCount)} событий → риск` : "пока не было";
   $("#cSales").textContent = sales || ""; $("#cRisk").textContent = risk || "";
   const retr = records.length - signals.length; $("#cRetr").textContent = retr || "";
-  renderSources();
+  renderSources(); renderStages();
+}
+
+const STAGE_ROWS = [
+  ["сборщик → raw_news", "raw_news", { new: "new · ждёт парсера", processed: "processed" }],
+  ["парсер → маппер → валидатор: company_events", "company_events", { pending: "pending · ждёт маппера", mapped: "mapped · ждёт валидатора", not_found: "not_found · не в реестре МСП", validated: "validated" }],
+  ["правила → ранжировщик: triggers", "triggers", { active: "active · с рангом", retracted: "retracted · отозваны" }],
+];
+function renderStages() {
+  const f = stats.funnel; if (!f) return;
+  const v = f.validated || {};
+  $("#stageList").innerHTML = STAGE_ROWS.map(([h, t, labels]) => `<div class="h">${esc(h)}</div>` +
+    Object.entries(labels).map(([k, l]) => `<div><i class="sw" style="background:${k === "not_found" || k === "retracted" ? "var(--risk)" : "var(--sales)"}"></i><span>${esc(l)}</span><b>${fmt((f[t] || {})[k] || 0)}</b></div>`).join("")
+    + (t === "company_events" ? `<div><i class="sw" style="background:var(--ink-3)"></i><span>validated · is_valid = да / нет</span><b>${fmt(v.valid)} / ${fmt(v.invalid)}</b></div>` : "")).join("")
+    + `<div class="h">парсер</div>` + Object.entries(f.parsers || {}).map(([k, n]) => `<div><i class="sw" style="background:var(--ink-3)"></i><span>${esc({ llm: "LLM", rules: "правила", structured: "структурные источники" }[k] || k)}</span><b>${fmt(n)}</b></div>`).join("");
 }
 
 function renderSources() {

@@ -60,6 +60,7 @@ class Event:
     reasons: list[str] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)
     company: dict = field(default_factory=dict)  # обогащение из реестра
+    quote: str = ""  # фрагмент исходного текста, подтверждающий событие
     id: str = ""
 
     def __post_init__(self) -> None:

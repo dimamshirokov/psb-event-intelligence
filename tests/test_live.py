@@ -15,7 +15,9 @@ FIX = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT))
 
 from engine.models import Document, Event  # noqa: E402
-from engine.pipeline import Engine  # noqa: E402
+from engine import api  # noqa: E402
+from engine.scheduler import Scheduler  # noqa: E402
+from engine.stages import Context  # noqa: E402
 from engine.sources.fns import FnsClient, pretty_name, status_from_text  # noqa: E402
 from engine.sources.fns_watch import FnsStatusSource  # noqa: E402
 from engine.sources.hh import HhVacanciesSource, parse_employers_html  # noqa: E402
@@ -55,8 +57,23 @@ class ReplayHttp:
 
 def watch(store, inn):
     """Watchlist hh/ФНС — компании МСП, по которым уже было событие."""
-    store.save_event(Event(type="NEW_CONTRACT", doc_id="d", source="cnews", source_type="news",
-                           title="t", description="d", date="2026-12-04", inn=inn, status="confirmed"))
+    store.insert("company_events", {"id": "ce_watch_" + inn, "inn": inn, "event_type": "NEW_CONTRACT",
+                                    "status": "validated", "is_valid": 1, "source": "cnews"})
+
+
+def ingest(store, docs, out=None, online=None) -> list[dict]:
+    """Документы → raw_news → полный цикл стадий Scheduler; вернуть выданные записи потока."""
+    out = out if out is not None else []
+    for d in docs:
+        store.add_raw(d)
+    Scheduler(Context(store=store, notifiers=[out.append], online=online)).run_cycle(collect=False)
+    return out
+
+
+def events(store):
+    from engine.extract import Catalog
+
+    return api.list_events(store, Catalog())
 
 
 def client(store):
@@ -107,9 +124,7 @@ class FnsClientTest(Base):
 class LivePipelineTest(Base):
     def test_real_rss_item_to_signal(self):
         docs = parse_rss((FIX / "rss_cnews.xml").read_bytes(), "cnews")
-        out = []
-        engine = Engine(self.store, [out.append], online=client(self.store))
-        engine.ingest(docs)
+        out = ingest(self.store, docs, online=client(self.store))
         self.assertEqual(len(out), 1)
         rec = out[0]
         self.assertEqual(rec["inn"], "9701083410")
@@ -117,15 +132,15 @@ class LivePipelineTest(Base):
         self.assertEqual(rec["company"]["msp_category"], "среднее")
         self.assertTrue(rec["event"]["sources"][0]["url"].startswith("https://www.cnews.ru/news/line/2026-12-04_ultimatek"))
         # «Ситроникс КТ» нет в записанных ответах → ЕГРЮЛ «недоступен» → событие без ИНН, без сигнала
-        st = {e["title"][:12]: e["status"] for e in self.store.list_events()}
+        st = {e["title"][:12]: e["status"] for e in events(self.store)}
         self.assertEqual(st["«Ситроникс К"], "unresolved")
 
     def test_not_msp_logged(self):
-        engine = Engine(self.store, [], online=client(self.store))
-        recs = engine.ingest([Document(source="kommersant", source_type="news",
-                                       title="ПАО «Газпром нефть» подписало соглашение о поставках")])
+        recs = ingest(self.store, [Document(source="kommersant", source_type="news",
+                                            title="ПАО «Газпром нефть» подписало соглашение о поставках")],
+                      online=client(self.store))
         self.assertEqual(recs, [])
-        ev = self.store.list_events()[0]
+        ev = events(self.store)[0]
         self.assertEqual((ev["status"], ev["inn"]), ("not_msp", "5504036333"))
         self.assertIn("не входит в реестр МСП", ev["reasons"][-1])
 
@@ -141,9 +156,9 @@ class LivePipelineTest(Base):
                 asked.append(name)
                 return None, f"«{name}»: нет"
 
-        engine = Engine(self.store, [], online=Stub())
-        engine.ingest([Document(source="retail_ru", source_type="news",
-                                title="«Бытовая электроника» подала иск к «М.Видео» на 887 млн рублей")])
+        ingest(self.store, [Document(source="retail_ru", source_type="news",
+                                     title="«Бытовая электроника» подала иск к «М.Видео» на 887 млн рублей")],
+               online=Stub())
         self.assertEqual(asked, ["М.Видео"])  # истца в рисковом событии не ищем
 
     def test_terminated_namesake_not_assigned(self):
@@ -220,8 +235,7 @@ class ZakupkiTest(Base):
         docs = src.fetch(self.store)
         self.assertEqual([(d.meta["event_type"], d.meta["inn"], d.meta["ref"]) for d in docs],
                          [("TENDER_WIN", "7719555477", "2212901858326000112")])
-        out = []
-        Engine(self.store, [out.append]).ingest(docs)
+        out = ingest(self.store, docs)
         self.assertEqual(out[0]["event"]["amount"], 2768443.2)
         self.assertIn("P-TENDER-GUARANTEE", [t["rule_id"] for t in out[0]["triggers"]])
         # следующий опрос берёт следующую запись RSS, уже обработанная повторно не запрашивается

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from engine.__main__ import InstanceLock  # noqa: E402
-from engine.models import Document, Event  # noqa: E402
+from engine.models import Document  # noqa: E402
 from engine.store import Store  # noqa: E402
 
 
@@ -31,9 +31,10 @@ class ConcurrencyTest(unittest.TestCase):
         def writer(store, prefix):
             try:
                 for i in range(150):
-                    store.add_document(Document(source="t", source_type="news", title=f"{prefix}{i}"))
-                    store.save_event(Event(type="NEW_CONTRACT", doc_id=f"{prefix}{i}", source="t", source_type="news",
-                                           title=f"{prefix}{i}", description="", date="2026-12-04", inn="7804144573"))
+                    store.add_raw(Document(source="t", source_type="news", title=f"{prefix}{i}"))
+                    store.insert("company_events", {"id": f"ce_{prefix}{i}", "inn": "7804144573",
+                                                    "event_type": "NEW_CONTRACT", "status": "pending"})
+                    store.update("company_events", f"ce_{prefix}{i}", status="mapped")
                     store.upsert_companies([{"inn": f"{prefix}{i:04d}", "name": "X", "norm_name": "x"}])
             except BaseException as exc:  # noqa: BLE001
                 errors.append(exc)
@@ -43,8 +44,8 @@ class ConcurrencyTest(unittest.TestCase):
                 for _ in range(300):
                     self.store.doc_counts()
                     self.store.count_companies()
-                    self.store.event_status_counts()
-                    self.store.list_records(50)
+                    self.store.status_counts("company_events")
+                    self.store.rows("SELECT * FROM raw_news ORDER BY rowid DESC LIMIT 50")
             except BaseException as exc:  # noqa: BLE001
                 errors.append(exc)
 
