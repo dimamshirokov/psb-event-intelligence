@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# рабочие данные движка
+data/*.db*
+data/cache/
+data/registry/*
+!data/registry/.gitkeep
+output/
+*.log
+
+# секреты и локальные настройки
+.env
+.env.*
+
+# служебное
+.DS_Store

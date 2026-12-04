@@ -1,0 +1,112 @@
+"""HTTP API + живой дашборд (Server-Sent Events). Только stdlib."""
+from __future__ import annotations
+
+import json
+import logging
+import queue
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .models import Document
+from .notify import Broker
+from .pipeline import Engine
+
+log = logging.getLogger("engine.server")
+WEB = Path(__file__).resolve().parent.parent / "web"
+ALLOWED_MANUAL_SOURCES = {"rbc", "ria", "interfax", "tass", "manual"}
+
+
+def make_handler(engine: Engine, broker: Broker):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):  # тише в консоли: там поток сигналов
+            log.debug(fmt, *args)
+
+        def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, data, code: int = 200) -> None:
+            self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"))
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            q = parse_qs(url.query)
+            limit = int(q.get("limit", ["300"])[0])
+            if url.path in ("/", "/index.html"):
+                return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if url.path == "/api/records":
+                return self._json(engine.store.list_records(limit))
+            if url.path == "/api/events":
+                return self._json([engine.event_view(e) for e in engine.store.list_events(limit)])
+            if url.path == "/api/stats":
+                return self._json(self._stats())
+            if url.path.startswith("/api/company/"):
+                inn = url.path.rsplit("/", 1)[-1]
+                return self._json({"company": engine.store.company(inn),
+                                   "events": [engine.event_view(e) for e in engine.store.events_for(inn)]})
+            if url.path == "/api/stream":
+                return self._sse()
+            self._json({"error": "not found"}, 404)
+
+        def do_POST(self):
+            if urlparse(self.path).path != "/api/ingest":
+                return self._json({"error": "not found"}, 404)
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            except json.JSONDecodeError:
+                return self._json({"error": "bad json"}, 400)
+            title = (body.get("title") or "").strip()
+            if not title:
+                return self._json({"error": "title is required"}, 400)
+            source = body.get("source") if body.get("source") in ALLOWED_MANUAL_SOURCES else "manual"
+            doc = Document(source=source, source_type="news", title=title[:300],
+                           text=(body.get("text") or "")[:5000], url=(body.get("url") or "")[:500])
+            before = len(engine.store.list_events(10_000))
+            records = engine.ingest([doc])
+            after = len(engine.store.list_events(10_000))
+            self._json({"records": records, "new_events": after - before})
+
+        def _stats(self) -> dict:
+            return {
+                "companies": engine.store.count_companies(),
+                "msp_companies": engine.store.count_companies(msp_only=True),
+                "documents": engine.store.doc_counts(),
+                "event_status": engine.store.event_status_counts(),
+                "pipeline": dict(engine.stats),
+            }
+
+        def _sse(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            q = broker.subscribe()
+            try:
+                while True:
+                    try:
+                        kind, payload = q.get(timeout=15)
+                        msg = f"event: {kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+                    except queue.Empty:
+                        msg = ": ping\n\n"
+                    self.wfile.write(msg.encode("utf-8"))
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                broker.unsubscribe(q)
+
+    return Handler
+
+
+def serve(engine: Engine, broker: Broker, host: str, port: int) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer((host, port), make_handler(engine, broker))
+    httpd.daemon_threads = True
+    return httpd

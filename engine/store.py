@@ -1,0 +1,228 @@
+"""SQLite-хранилище: реестр компаний, документы, события, выходные записи."""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS companies (
+    inn TEXT PRIMARY KEY, name TEXT, norm_name TEXT, okved TEXT, okved_extra TEXT,
+    region TEXT, msp_category TEXT, reg_date TEXT, employees INTEGER,
+    status TEXT DEFAULT 'active', founder_inn TEXT,
+    ogrn TEXT, is_msp INTEGER DEFAULT 1, origin TEXT DEFAULT 'registry', checked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_companies_norm ON companies(norm_name);
+CREATE INDEX IF NOT EXISTS ix_companies_okved ON companies(okved);
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY, source TEXT, source_type TEXT, url TEXT, published_at TEXT,
+    title TEXT, text TEXT, meta TEXT, ingested_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY, type TEXT, inn TEXT, status TEXT, confidence REAL,
+    date TEXT, ref TEXT, title TEXT, data TEXT, updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS ix_events_key ON events(inn, type);
+CREATE TABLE IF NOT EXISTS records (
+    id TEXT PRIMARY KEY, kind TEXT, inn TEXT, event_id TEXT, emitted_at TEXT, data TEXT
+);
+CREATE TABLE IF NOT EXISTS source_state (source TEXT PRIMARY KEY, state TEXT);
+CREATE TABLE IF NOT EXISTS lookup_cache (key TEXT PRIMARY KEY, value TEXT, fetched_at REAL);
+"""
+# колонки, добавленные после первой версии схемы: старые БД догоняются ALTER TABLE
+_MIGRATIONS = {
+    "ogrn": "TEXT", "is_msp": "INTEGER DEFAULT 1", "origin": "TEXT DEFAULT 'registry'", "checked_at": "TEXT",
+}
+
+COMPANY_FIELDS = (
+    "inn", "name", "norm_name", "okved", "okved_extra", "region",
+    "msp_category", "reg_date", "employees", "status", "founder_inn",
+    "ogrn", "is_msp", "origin", "checked_at",
+)
+
+
+class Store:
+    def __init__(self, path: str | Path = "data/engine.db") -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.lock = threading.RLock()
+        with self.lock:
+            self.db.executescript(SCHEMA)
+            have = {r["name"] for r in self.db.execute("PRAGMA table_info(companies)")}
+            for col, typ in _MIGRATIONS.items():
+                if col not in have:
+                    self.db.execute(f"ALTER TABLE companies ADD COLUMN {col} {typ}")
+            self.db.commit()
+
+    def _q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+        with self.lock:
+            return self.db.execute(sql, args).fetchall()
+
+    def _x(self, sql: str, args: tuple = ()) -> int:
+        with self.lock:
+            cur = self.db.execute(sql, args)
+            self.db.commit()
+            return cur.rowcount
+
+    # --- компании --------------------------------------------------------------
+    def upsert_companies(self, rows: list[dict]) -> int:
+        sql = (
+            f"INSERT OR REPLACE INTO companies ({','.join(COMPANY_FIELDS)}) "
+            f"VALUES ({','.join('?' * len(COMPANY_FIELDS))})"
+        )
+        with self.lock:
+            defaults = {"is_msp": 1, "origin": "registry", "status": "active"}
+            self.db.executemany(sql, [tuple(r.get(f) if r.get(f) is not None else defaults.get(f)
+                                            for f in COMPANY_FIELDS) for r in rows])
+            self.db.commit()
+        return len(rows)
+
+    def company(self, inn: str) -> dict | None:
+        rows = self._q("SELECT * FROM companies WHERE inn=?", (inn,))
+        return dict(rows[0]) if rows else None
+
+    def companies_by_norm(self, norm_name: str) -> list[dict]:
+        return [dict(r) for r in self._q("SELECT * FROM companies WHERE norm_name=?", (norm_name,))]
+
+    def all_company_names(self, registry_only: bool = False) -> list[tuple[str, str]]:
+        where = " WHERE COALESCE(origin,'registry') LIKE 'registry%'" if registry_only else ""
+        return [(r["norm_name"], r["inn"]) for r in self._q(f"SELECT norm_name, inn FROM companies{where}")]
+
+    def companies_by_okved(self, prefixes: list[str], registry_only: bool = True,
+                           limit: int | None = None) -> tuple[list[dict], int]:
+        """(компании, всего найдено) загруженного реестра МСП с ОКВЭД из списка.
+
+        Компании, найденные онлайн по отдельным новостям, — случайная выборка, раскладывать на
+        них отраслевые события нельзя. На полном реестре по одному ОКВЭД бывают сотни тысяч
+        компаний, поэтому выдача ограничивается ``limit`` (сначала средние, затем малые, микро)."""
+        extra = " AND is_msp=1 AND COALESCE(origin,'registry') LIKE 'registry%'" if registry_only else ""
+        where = " OR ".join("(okved >= ? AND okved < ?)" for _ in prefixes)
+        args: list = [x for p in prefixes for x in (p, p + "~")]
+        total = self._q(f"SELECT COUNT(*) c FROM companies WHERE ({where}){extra}", tuple(args))[0]["c"]
+        order = (" ORDER BY CASE msp_category WHEN 'среднее' THEN 0 WHEN 'малое' THEN 1 ELSE 2 END,"
+                 " COALESCE(employees,0) DESC")
+        lim = f" LIMIT {int(limit)}" if limit else ""
+        rows = self._q(f"SELECT * FROM companies WHERE ({where}){extra}{order}{lim}", tuple(args))
+        return [dict(r) for r in rows], total
+
+    def companies_by_founder(self, founder_inn: str) -> list[dict]:
+        return [dict(r) for r in self._q("SELECT * FROM companies WHERE founder_inn=?", (founder_inn,))]
+
+    def count_companies(self, msp_only: bool = False) -> int:
+        where = " WHERE is_msp=1" if msp_only else ""
+        return self._q(f"SELECT COUNT(*) c FROM companies{where}")[0]["c"]
+
+    def msp_companies(self, limit: int = 10_000) -> list[dict]:
+        """Watchlist для коннекторов hh и ФНС: компании МСП, по которым движок уже видел события
+        (не весь реестр — в нём миллионы записей), сначала недавние."""
+        rows = self._q(
+            "SELECT c.* FROM companies c JOIN (SELECT inn, MAX(updated_at) u FROM events WHERE inn IS NOT NULL"
+            " GROUP BY inn) e ON e.inn=c.inn WHERE c.is_msp=1 AND COALESCE(c.status,'active') NOT LIKE 'liquidated%'"
+            " ORDER BY e.u DESC LIMIT ?", (limit,))
+        return [dict(r) for r in rows]
+
+    def registry_size(self) -> int:
+        return self._q("SELECT COUNT(*) c FROM companies WHERE COALESCE(origin,'registry') LIKE 'registry%'")[0]["c"]
+
+    # --- массовая загрузка реестра ---------------------------------------------------
+    def bulk_begin(self) -> None:
+        with self.lock:
+            self.db.execute("PRAGMA synchronous=OFF")
+            self.db.execute("PRAGMA journal_mode=MEMORY")
+            self.db.execute("DROP INDEX IF EXISTS ix_companies_norm")
+            self.db.execute("DROP INDEX IF EXISTS ix_companies_okved")
+
+    def bulk_end(self) -> None:
+        with self.lock:
+            self.db.executescript(SCHEMA)  # пересоздаёт индексы
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA journal_mode=DELETE")
+            self.db.commit()
+
+    def reset_runtime(self) -> None:
+        """Очистить накопленные документы, события, поток и кэши, сохранив загруженный реестр МСП."""
+        with self.lock:
+            for t in ("documents", "events", "records", "source_state", "lookup_cache"):
+                self.db.execute(f"DELETE FROM {t}")
+            self.db.execute("DELETE FROM companies WHERE COALESCE(origin,'registry') NOT LIKE 'registry%'")
+            self.db.execute("UPDATE companies SET origin='registry' WHERE origin!='registry'")
+            self.db.commit()
+
+    # --- кэш онлайн-запросов (ЕГРЮЛ, реестр МСП) ----------------------------------
+    def cache_get(self, key: str, ttl: float) -> object | None:
+        import time
+
+        rows = self._q("SELECT value, fetched_at FROM lookup_cache WHERE key=?", (key,))
+        if rows and time.time() - rows[0]["fetched_at"] < ttl:
+            return json.loads(rows[0]["value"])
+        return None
+
+    def cache_put(self, key: str, value: object) -> None:
+        import time
+
+        self._x("INSERT OR REPLACE INTO lookup_cache VALUES (?,?,?)",
+                (key, json.dumps(value, ensure_ascii=False), time.time()))
+
+    # --- документы -------------------------------------------------------------
+    def add_document(self, doc) -> bool:
+        """False, если такой документ уже обрабатывался (дубль на уровне источника)."""
+        with self.lock:
+            cur = self.db.execute(
+                "INSERT OR IGNORE INTO documents (id, source, source_type, url, published_at, title, text, meta)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (doc.id, doc.source, doc.source_type, doc.url, doc.published_at, doc.title, doc.text,
+                 json.dumps(doc.meta, ensure_ascii=False)),
+            )
+            self.db.commit()
+            return cur.rowcount == 1
+
+    # --- события ---------------------------------------------------------------
+    def save_event(self, ev) -> None:
+        from dataclasses import asdict
+
+        self._x(
+            "INSERT OR REPLACE INTO events (id, type, inn, status, confidence, date, ref, title, data, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)",
+            (ev.id, ev.type, ev.inn, ev.status, ev.confidence, ev.date, ev.ref, ev.title,
+             json.dumps(asdict(ev), ensure_ascii=False)),
+        )
+
+    def events_for(self, inn: str, types: list[str] | None = None) -> list[dict]:
+        rows = self._q("SELECT data FROM events WHERE inn=? ORDER BY date", (inn,))
+        evs = [json.loads(r["data"]) for r in rows]
+        return [e for e in evs if types is None or e["type"] in types]
+
+    def list_events(self, limit: int = 200) -> list[dict]:
+        rows = self._q("SELECT data FROM events ORDER BY updated_at DESC, date DESC LIMIT ?", (limit,))
+        return [json.loads(r["data"]) for r in rows]
+
+    def doc_counts(self) -> dict[str, int]:
+        return {r["source"]: r["c"] for r in self._q("SELECT source, COUNT(*) c FROM documents GROUP BY source")}
+
+    def event_status_counts(self) -> dict[str, int]:
+        return {r["status"]: r["c"] for r in self._q("SELECT status, COUNT(*) c FROM events GROUP BY status")}
+
+    # --- выходной поток --------------------------------------------------------
+    def add_record(self, rec: dict) -> None:
+        self._x(
+            "INSERT OR REPLACE INTO records (id, kind, inn, event_id, emitted_at, data) VALUES (?,?,?,?,?,?)",
+            (rec["record_id"], rec["record_type"], rec["inn"], rec["event"]["id"], rec["emitted_at"],
+             json.dumps(rec, ensure_ascii=False)),
+        )
+
+    def has_record_for(self, event_id: str) -> bool:
+        return bool(self._q("SELECT 1 FROM records WHERE event_id=? AND kind='signal'", (event_id,)))
+
+    def list_records(self, limit: int = 200) -> list[dict]:
+        rows = self._q("SELECT data FROM records ORDER BY emitted_at DESC, rowid DESC LIMIT ?", (limit,))
+        return [json.loads(r["data"]) for r in rows]
+
+    # --- состояние коннекторов -------------------------------------------------
+    def get_state(self, source: str) -> dict:
+        rows = self._q("SELECT state FROM source_state WHERE source=?", (source,))
+        return json.loads(rows[0]["state"]) if rows else {}
+
+    def set_state(self, source: str, state: dict) -> None:
+        self._x("INSERT OR REPLACE INTO source_state VALUES (?,?)", (source, json.dumps(state, ensure_ascii=False)))
