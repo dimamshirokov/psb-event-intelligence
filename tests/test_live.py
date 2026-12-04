@@ -69,7 +69,7 @@ class Base(unittest.TestCase):
         self.store = Store(Path(self.tmp.name) / "t.db")
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
 

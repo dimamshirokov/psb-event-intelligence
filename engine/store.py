@@ -1,10 +1,22 @@
-"""SQLite-хранилище: реестр компаний, документы, события, выходные записи."""
+"""SQLite-хранилище: реестр компаний, документы, события, выходные записи.
+
+Конкурентный доступ: база в режиме WAL (читатели не блокируют писателя и наоборот),
+busy_timeout 10 с. Каждый поток читает через своё соединение (HTTP-обработчики не ждут
+опросчик источников), запись идёт через одно соединение под замком. При «database is locked»
+операция повторяется с нарастающей паузой.
+"""
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
+import time
 from pathlib import Path
+
+log = logging.getLogger("engine.store")
+BUSY_TIMEOUT_MS = 10_000
+_RETRIES = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies (
@@ -42,29 +54,84 @@ COMPANY_FIELDS = (
 )
 
 
+def _connect(path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+    return conn
+
+
+def _retry(fn):
+    """Повторить операцию при «database is locked/busy» (другой процесс или долгая транзакция)."""
+    for attempt in range(_RETRIES):
+        try:
+            return fn()
+        except sqlite3.OperationalError as exc:
+            msg = str(exc).lower()
+            if ("locked" not in msg and "busy" not in msg) or attempt == _RETRIES - 1:
+                raise
+            delay = 0.2 * 2 ** attempt
+            log.warning("БД занята (%s), повтор через %.1f с", exc, delay)
+            time.sleep(delay)
+
+
 class Store:
     def __init__(self, path: str | Path = "data/engine.db") -> None:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(str(path), check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
+        self.path = str(path)
+        self.db = _connect(self.path)  # соединение-писатель
         self.lock = threading.RLock()
+        self._local = threading.local()
+        self._readers: list[sqlite3.Connection] = []
         with self.lock:
-            self.db.executescript(SCHEMA)
+            mode = _retry(lambda: self.db.execute("PRAGMA journal_mode=WAL").fetchone()[0])
+            if mode != "wal":
+                log.warning("SQLite не перешла в режим WAL (%s), возможны блокировки", mode)
+            self.db.execute("PRAGMA synchronous=NORMAL")
+            _retry(lambda: self.db.executescript(SCHEMA))
             have = {r["name"] for r in self.db.execute("PRAGMA table_info(companies)")}
             for col, typ in _MIGRATIONS.items():
                 if col not in have:
                     self.db.execute(f"ALTER TABLE companies ADD COLUMN {col} {typ}")
             self.db.commit()
 
-    def _q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+    def _reader(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = _connect(self.path)
+            self._local.conn = conn
+            with self.lock:
+                self._readers.append(conn)
+        return conn
+
+    def close(self) -> None:
         with self.lock:
-            return self.db.execute(sql, args).fetchall()
+            for c in self._readers:
+                try:
+                    c.close()
+                except sqlite3.Error:
+                    pass
+            self._readers.clear()
+            self.db.close()
+
+    def _q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+        return _retry(lambda: self._reader().execute(sql, args).fetchall())
+
+    def _write(self, fn):
+        """Запись под замком через соединение-писатель, с откатом при ошибке и повтором при блокировке."""
+        def go():
+            with self.lock:
+                try:
+                    result = fn(self.db)
+                    self.db.commit()
+                    return result
+                except BaseException:
+                    self.db.rollback()
+                    raise
+        return _retry(go)
 
     def _x(self, sql: str, args: tuple = ()) -> int:
-        with self.lock:
-            cur = self.db.execute(sql, args)
-            self.db.commit()
-            return cur.rowcount
+        return self._write(lambda db: db.execute(sql, args).rowcount)
 
     # --- компании --------------------------------------------------------------
     def upsert_companies(self, rows: list[dict]) -> int:
@@ -72,11 +139,9 @@ class Store:
             f"INSERT OR REPLACE INTO companies ({','.join(COMPANY_FIELDS)}) "
             f"VALUES ({','.join('?' * len(COMPANY_FIELDS))})"
         )
-        with self.lock:
-            defaults = {"is_msp": 1, "origin": "registry", "status": "active"}
-            self.db.executemany(sql, [tuple(r.get(f) if r.get(f) is not None else defaults.get(f)
-                                            for f in COMPANY_FIELDS) for r in rows])
-            self.db.commit()
+        defaults = {"is_msp": 1, "origin": "registry", "status": "active"}
+        data = [tuple(r.get(f) if r.get(f) is not None else defaults.get(f) for f in COMPANY_FIELDS) for r in rows]
+        self._write(lambda db: db.executemany(sql, data))
         return len(rows)
 
     def company(self, inn: str) -> dict | None:
@@ -128,27 +193,26 @@ class Store:
 
     # --- массовая загрузка реестра ---------------------------------------------------
     def bulk_begin(self) -> None:
-        with self.lock:
-            self.db.execute("PRAGMA synchronous=OFF")
-            self.db.execute("PRAGMA journal_mode=MEMORY")
-            self.db.execute("DROP INDEX IF EXISTS ix_companies_norm")
-            self.db.execute("DROP INDEX IF EXISTS ix_companies_okved")
+        def go(db):
+            db.execute("PRAGMA synchronous=OFF")
+            db.execute("DROP INDEX IF EXISTS ix_companies_norm")
+            db.execute("DROP INDEX IF EXISTS ix_companies_okved")
+        self._write(go)
 
     def bulk_end(self) -> None:
-        with self.lock:
-            self.db.executescript(SCHEMA)  # пересоздаёт индексы
-            self.db.execute("PRAGMA synchronous=FULL")
-            self.db.execute("PRAGMA journal_mode=DELETE")
-            self.db.commit()
+        def go(db):
+            db.executescript(SCHEMA)  # пересоздаёт индексы
+            db.execute("PRAGMA synchronous=NORMAL")
+        self._write(go)
 
     def reset_runtime(self) -> None:
         """Очистить накопленные документы, события, поток и кэши, сохранив загруженный реестр МСП."""
-        with self.lock:
+        def go(db):
             for t in ("documents", "events", "records", "source_state", "lookup_cache"):
-                self.db.execute(f"DELETE FROM {t}")
-            self.db.execute("DELETE FROM companies WHERE COALESCE(origin,'registry') NOT LIKE 'registry%'")
-            self.db.execute("UPDATE companies SET origin='registry' WHERE origin!='registry'")
-            self.db.commit()
+                db.execute(f"DELETE FROM {t}")
+            db.execute("DELETE FROM companies WHERE COALESCE(origin,'registry') NOT LIKE 'registry%'")
+            db.execute("UPDATE companies SET origin='registry' WHERE origin!='registry'")
+        self._write(go)
 
     # --- кэш онлайн-запросов (ЕГРЮЛ, реестр МСП) ----------------------------------
     def cache_get(self, key: str, ttl: float) -> object | None:
@@ -168,15 +232,12 @@ class Store:
     # --- документы -------------------------------------------------------------
     def add_document(self, doc) -> bool:
         """False, если такой документ уже обрабатывался (дубль на уровне источника)."""
-        with self.lock:
-            cur = self.db.execute(
-                "INSERT OR IGNORE INTO documents (id, source, source_type, url, published_at, title, text, meta)"
-                " VALUES (?,?,?,?,?,?,?,?)",
-                (doc.id, doc.source, doc.source_type, doc.url, doc.published_at, doc.title, doc.text,
-                 json.dumps(doc.meta, ensure_ascii=False)),
-            )
-            self.db.commit()
-            return cur.rowcount == 1
+        return self._x(
+            "INSERT OR IGNORE INTO documents (id, source, source_type, url, published_at, title, text, meta)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (doc.id, doc.source, doc.source_type, doc.url, doc.published_at, doc.title, doc.text,
+             json.dumps(doc.meta, ensure_ascii=False)),
+        ) == 1
 
     # --- события ---------------------------------------------------------------
     def save_event(self, ev) -> None:

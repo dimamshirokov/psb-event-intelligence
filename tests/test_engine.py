@@ -80,7 +80,7 @@ class PipelineTest(unittest.TestCase):
         self.engine = Engine(self.store, [self.out.append])
 
     def tearDown(self):
-        self.store.db.close()
+        self.store.close()
         self.tmp.cleanup()
 
     def run_demo(self):

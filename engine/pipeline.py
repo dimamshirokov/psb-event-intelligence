@@ -41,7 +41,11 @@ class Engine:
         records: list[dict] = []
         with self._lock:
             for doc in docs:
-                records += self._process(doc)
+                try:
+                    records += self._process(doc)
+                except Exception:  # один сбойный документ (в т.ч. занятая БД) не останавливает поток
+                    self.stats["document_errors"] += 1
+                    log.exception("ошибка обработки документа %s (%s)", doc.id, doc.title[:80])
         return records
 
     def _process(self, doc: Document) -> list[dict]:

@@ -98,6 +98,14 @@ python3 -m engine replay          # офлайн-проверка на синт�
 
 ### Если что-то не работает
 
+- **«Движок уже запущен над этой базой …, PID N».** Над одной базой может работать только один процесс
+  движка (файл `data/live.db.lock`). Остановите прежний запуск (Ctrl+C в его окне или `kill N`) либо
+  запустите второй экземпляр со своей базой: `--db data/other.db`.
+- **`sqlite3.OperationalError: database is locked`.** Раньше так проявлялись два процесса над одной
+  базой. Теперь база работает в режиме WAL с ожиданием блокировки 10 с и повторами, а второй процесс
+  не запускается (см. выше). Если ошибка всё же видна в логе, проверьте, нет ли старого процесса
+  (`ps aux | grep "engine"`). Опрос источников при этом не останавливается, а API отвечает
+  `503 {"error": "database unavailable"}` вместо обрыва соединения.
 - **`OSError: [Errno 48] Address already in use`.** Порт 8000 занят, часто ещё работающим прошлым
   запуском. Остановите его (`lsof -nP -iTCP:8000 -sTCP:LISTEN`, затем `kill <PID>`) или запустите
   на другом порту: `python3 -m engine live --port 8001`.
@@ -140,7 +148,8 @@ python3 -m engine replay          # офлайн-проверка на синт�
 Поля `reasons` и `why` объясняют, какое событие и какое правило сформировали триггер.
 
 API: `GET /api/records`, `GET /api/events`, `GET /api/company/{inn}`, `GET /api/stats`,
-`GET /api/stream` (Server-Sent Events), `POST /api/ingest {title, text, source}`.
+`GET /api/stream` (Server-Sent Events), `POST /api/ingest {title, text, source}` (ручная проверка новости; в дашборде формы нет, из
+командной строки — `python3 -m engine ingest`).
 
 ## Как это работает
 

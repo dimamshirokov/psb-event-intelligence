@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -36,6 +37,25 @@ def make_handler(engine: Engine, broker: Broker):
             self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"))
 
         def do_GET(self):
+            self._safe(self._get)
+
+        def do_POST(self):
+            self._safe(self._post)
+
+        def _safe(self, fn):
+            """Ошибка БД или обработчика → JSON 503/500 вместо трассировки и обрыва соединения."""
+            try:
+                fn()
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            except sqlite3.Error as exc:
+                log.warning("БД недоступна для %s: %s", self.path, exc)
+                self._json({"error": "database unavailable", "detail": str(exc)}, 503)
+            except Exception as exc:
+                log.exception("ошибка обработчика %s", self.path)
+                self._json({"error": "internal error", "detail": type(exc).__name__}, 500)
+
+        def _get(self):
             url = urlparse(self.path)
             q = parse_qs(url.query)
             limit = int(q.get("limit", ["300"])[0])
@@ -55,7 +75,7 @@ def make_handler(engine: Engine, broker: Broker):
                 return self._sse()
             self._json({"error": "not found"}, 404)
 
-        def do_POST(self):
+        def _post(self):
             if urlparse(self.path).path != "/api/ingest":
                 return self._json({"error": "not found"}, 404)
             try:

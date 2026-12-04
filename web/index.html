@@ -97,10 +97,6 @@ a { color: var(--accent); text-decoration: none; }
 .b-not_msp::before { content: "∅"; color: var(--serious); }
 .b-suppressed::before { content: "⊘"; color: var(--serious); }
 .lg .why { color: var(--text-secondary); margin-top: 3px; }
-form.ingest { padding: 12px 16px 16px; display: grid; gap: 8px; }
-form.ingest input, form.ingest textarea, form.ingest select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-1); color: var(--text-primary); font: inherit; }
-form.ingest textarea { min-height: 70px; resize: vertical; }
-form.ingest .row { display: flex; gap: 8px; }
 button.primary { border: 0; background: var(--accent); color: #fff; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
 .hint { font-size: 12px; color: var(--text-secondary); }
 .empty { padding: 40px 16px; text-align: center; color: var(--text-muted); }
@@ -141,22 +137,6 @@ button.primary { border: 0; background: var(--accent); color: #fff; border-radiu
   </section>
 
   <aside class="side">
-    <section class="card">
-      <h2>Проверить новость вживую</h2>
-      <form class="ingest" id="ingest">
-        <input name="title" placeholder="Заголовок новости" required>
-        <textarea name="text" placeholder="Текст. Например: ООО «Ромашка» открыло новый цех в Тульской области… (компания ищется в ЕГРЮЛ и реестре МСП)"></textarea>
-        <div class="row">
-          <select name="source">
-            <option value="rbc">РБК</option><option value="ria">РИА Новости</option>
-            <option value="interfax">Интерфакс</option><option value="manual">Другое СМИ</option>
-          </select>
-          <button class="primary" type="submit">Обработать</button>
-        </div>
-        <div class="hint" id="ingestHint">Новость пройдёт весь конвейер: извлечение → ИНН → проверка → правила.</div>
-      </form>
-    </section>
-
     <section class="card">
       <h2>Сигналы по типам событий</h2>
       <div class="legend"><span>Продажи</span><span class="risk">Риски</span></div>
@@ -272,15 +252,6 @@ $("#filter").addEventListener("click", (e) => {
 });
 $("#search").addEventListener("input", (e) => { query = e.target.value.trim().toLowerCase(); renderFeed(); });
 $("#feed").addEventListener("click", (e) => { const t = e.target.closest(".inn"); if (t) navigator.clipboard?.writeText(t.dataset.inn); });
-$("#ingest").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const f = new FormData(e.target), body = Object.fromEntries(f.entries());
-  const res = await (await fetch("/api/ingest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
-  $("#ingestHint").textContent = res.error ? "Ошибка: " + res.error
-    : res.records.length ? `Готово: ${res.records.length} запис(ь/и) в потоке.`
-    : res.new_events ? "Событие найдено, но сигнал не выдан — причина в журнале проверки."
-    : "Значимых событий не найдено (или это дубль уже обработанной новости).";
-});
 const tip = $("#tip");
 document.addEventListener("mousemove", (e) => {
   const t = e.target.closest("[data-tip]");

@@ -80,9 +80,47 @@ def poll(engine: Engine, sources) -> int:
 
 
 def watch_loop(engine: Engine, sources, interval: float, stop: threading.Event) -> None:
+    """Опрос по расписанию. Никогда не завершается из-за ошибки: она пишется в лог, опрос продолжается."""
     while not stop.is_set():
-        poll(engine, sources)
+        try:
+            poll(engine, sources)
+        except Exception:
+            engine.stats["poll_errors"] += 1
+            log.exception("сбой опроса источников, повтор через %.0f с", interval)
         stop.wait(interval)
+
+
+class InstanceLock:
+    """Один процесс движка на одну БД: файл <db>.lock с PID под flock (macOS/Linux).
+
+    Второй запуск над той же БД раньше приводил к «database is locked» и падению опросчика."""
+
+    def __init__(self, db: Path) -> None:
+        self.path = Path(str(db) + ".lock")
+        self.fh = None
+
+    def acquire(self) -> None:
+        try:
+            import fcntl
+        except ImportError:  # Windows: без блокировки, только предупреждение
+            if self.path.exists():
+                log.warning("возможно, движок уже запущен над этой БД (файл %s)", self.path)
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.fh = open(self.path, "a+")
+        try:
+            fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.fh.seek(0)
+            pid = self.fh.read().strip() or "?"
+            print(f"Движок уже запущен над этой базой ({self.path.with_suffix('')}), PID {pid}.\n"
+                  f"Остановите его (kill {pid} или Ctrl+C в его окне) либо запустите с другой базой: --db <файл>.",
+                  file=sys.stderr)
+            sys.exit(1)
+        self.fh.seek(0)
+        self.fh.truncate()
+        self.fh.write(str(os.getpid()))
+        self.fh.flush()
 
 
 def print_stats(store: Store, limit: int = 10) -> None:
@@ -145,6 +183,9 @@ def main(argv: list[str] | None = None) -> None:
     names = args.sources.split(",") if getattr(args, "sources", None) else None
     cfg_interval = float(json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))["poll_interval_sec"])
     online = not args.offline
+    if args.cmd in ("live", "serve", "replay", "watch", "run", "init", "ingest"):
+        _lock = InstanceLock(db)  # noqa: F841 — держим до выхода процесса
+        _lock.acquire()
 
     if args.cmd == "init":
         if args.reset:
