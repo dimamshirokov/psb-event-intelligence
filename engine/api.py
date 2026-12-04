@@ -1,6 +1,7 @@
 """Представления таблиц стадий для API и дашборда."""
 from __future__ import annotations
 
+from .diagnostics import active_signal_counts
 from .extract import Catalog
 from .stages.output import build_record
 from .store import Store
@@ -94,4 +95,5 @@ def stats(store: Store, catalog: Catalog, pipeline: dict) -> dict:
     return {
         "companies": store.count_companies(), "msp_companies": store.count_companies(msp_only=True),
         "documents": store.doc_counts(), "event_status": st, "pipeline": pipeline, "funnel": f,
+        "active_signals": active_signal_counts(store),  # по всей БД, не по последним записям ленты
     }

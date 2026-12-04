@@ -61,6 +61,7 @@ class Event:
     sources: list[dict] = field(default_factory=list)
     company: dict = field(default_factory=dict)  # обогащение из реестра
     quote: str = ""  # фрагмент исходного текста, подтверждающий событие
+    reason_code: str = ""  # машинный код решения маппера (company_unknown, not_msp, lookup_failed...)
     id: str = ""
 
     def __post_init__(self) -> None:

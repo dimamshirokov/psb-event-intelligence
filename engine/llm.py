@@ -1,21 +1,46 @@
-"""Клиент LLM для стадии «фильтр + парсер»: OpenAI-совместимый /chat/completions на stdlib.
+"""Клиенты LLM для стадии «фильтр + парсер» (stdlib, без SDK).
 
-Настройка переменными окружения:
-    LLM_BASE_URL  — например http://localhost:11434/v1 (Ollama), https://<vllm>/v1, шлюз YandexGPT
-    LLM_API_KEY   — ключ (для Ollama не нужен)
-    LLM_MODEL     — имя модели, например qwen2.5:7b-instruct
+Два провайдера с одним контрактом ответа (validate ниже):
 
-Ответ модели — только JSON по схеме ниже; он строго проверяется. При невалидном ответе
-делается одна повторная попытка, затем парсер переходит на правила (config/events.json).
+* локальная / собственная модель — OpenAI-совместимый /chat/completions:
+      LLM_BASE_URL  например http://localhost:11434/v1 (Ollama), https://<vllm>/v1
+      LLM_MODEL     имя модели;  LLM_API_KEY — если нужен ключ
+* GigaChat API (Сбер):
+      GIGACHAT_AUTH_KEY  ключ авторизации (Basic) из личного кабинета, scope GIGACHAT_API_PERS
+      GIGACHAT_MODEL     необязательно, по умолчанию GigaChat
+  OAuth-токен берётся у ngw.devices.sberbank.ru и кэшируется до истечения; 401 — токен
+  перевыпускается один раз; 429 — пауза по Retry-After; для личного ключа одновременно идёт
+  только один облачный запрос. TLS проверяется корневым сертификатом Минцифры (data/certs).
+
+Выбор: LLM_PROVIDER = auto | gigachat | local | none (или флаг --llm / --no-llm). auto —
+локальная модель, если задан LLM_BASE_URL, иначе GigaChat, если задан GIGACHAT_AUTH_KEY,
+иначе без LLM (правила config/events.json).
+
+Ключи и токены не пишутся в логи, исключения, БД и ответы API.
+Ответ модели — только JSON; он строго проверяется. При некорректном JSON делается одна
+повторная попытка; тайм-аут, 401/429 и прочие сбои сразу отдаются парсеру, который переходит на правила.
 """
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import socket
+import threading
+import time
 import urllib.request
+import uuid
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 
 from .sources.base import ssl_context
+
+log = logging.getLogger("engine.llm")
+RU_ROOT_CA = Path(__file__).resolve().parents[1] / "data" / "certs" / "russian_trusted_root_ca.pem"
+GIGACHAT_OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
+GIGACHAT_API_URL = "https://gigachat.devices.sberbank.ru/api/v1"
 
 COMPANY_TYPES = ("ООО", "АО", "ПАО", "ЗАО", "ОАО", "НАО", "ИП", "ГУП", "МУП", "АНО", "НКО", "ФГУП", "КФХ", "другое")
 ROLES = ("subject", "object")
@@ -47,7 +72,11 @@ SYSTEM_PROMPT = """Ты — аналитик банка. Из новости н�
 
 
 class LLMError(RuntimeError):
-    pass
+    """Сбой LLM. code: timeout | unavailable | http_401 | http_429 | http_error | bad_json | bad_schema | rate_limited."""
+
+    def __init__(self, message: str, code: str = "bad_schema") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def config_from_env() -> dict | None:
@@ -58,12 +87,34 @@ def config_from_env() -> dict | None:
     return {"base_url": base.rstrip("/"), "model": model, "api_key": os.environ.get("LLM_API_KEY", "")}
 
 
-def _post(url: str, payload: dict, headers: dict, timeout: int) -> dict:
-    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Content-Type": "application/json", **headers})
-    ctx = ssl_context() if url.startswith("https") else None
-    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-        return json.loads(r.read().decode("utf-8"))
+def _post(url: str, payload: dict | bytes, headers: dict, timeout: float, cafile: str | None = None) -> dict:
+    """POST и JSON-ответ. Сетевые ошибки превращаются в LLMError с кодом, без заголовков и тела запроса."""
+    data = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+    hdrs = {"Content-Type": "application/json", "Accept": "application/json", **headers}
+    req = urllib.request.Request(url, data=data, headers=hdrs, method="POST")
+    ctx = ssl_context(cafile) if url.startswith("https") else None
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
+            raw = r.read().decode("utf-8")
+    except HTTPError as exc:
+        retry = exc.headers.get("Retry-After", "") if exc.headers else ""
+        exc.close()
+        code = {401: "http_401", 429: "http_429"}.get(exc.code, "http_error")
+        err = LLMError(f"HTTP {exc.code}", code)
+        err.retry_after = int(retry) if retry.isdigit() else None
+        raise err from None
+    except (TimeoutError, socket.timeout) as exc:
+        raise LLMError("тайм-аут запроса к модели", "timeout") from exc
+    except URLError as exc:
+        if isinstance(exc.reason, (TimeoutError, socket.timeout)):
+            raise LLMError("тайм-аут запроса к модели", "timeout") from exc
+        raise LLMError(f"модель недоступна: {type(exc.reason).__name__}", "unavailable") from exc
+    except OSError as exc:
+        raise LLMError(f"модель недоступна: {type(exc).__name__}", "unavailable") from exc
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise LLMError("ответ сервера не JSON", "bad_json") from exc
 
 
 def _extract_json(content: str) -> dict:
@@ -74,7 +125,7 @@ def _extract_json(content: str) -> dict:
     try:
         return json.loads(content)
     except json.JSONDecodeError as exc:
-        raise LLMError(f"ответ не JSON: {exc}") from exc
+        raise LLMError(f"ответ не JSON: {exc}", "bad_json") from exc
 
 
 def validate(data: dict, event_types: set[str]) -> list[dict]:
@@ -123,36 +174,138 @@ def validate(data: dict, event_types: set[str]) -> list[dict]:
 
 
 class LLMClient:
-    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: int = 60, post=_post) -> None:
+    """Локальная / собственная модель с OpenAI-совместимым API."""
+
+    provider = "local"
+
+    def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 60, post=_post) -> None:
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
-        self.api_key = api_key
+        self._api_key = api_key
         self.timeout = timeout
         self.post = post
         self.calls = 0
+
+    def __repr__(self) -> str:  # без ключа
+        return f"{type(self).__name__}(provider={self.provider}, model={self.model}, url={self.url})"
 
     @classmethod
     def from_env(cls) -> "LLMClient | None":
         cfg = config_from_env()
         return cls(cfg["base_url"], cfg["model"], cfg["api_key"]) if cfg else None
 
+    def _payload(self, system: str, user: str) -> dict:
+        return {"model": self.model, "temperature": 0, "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+
+    def _send(self, payload: dict) -> dict:
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+        return self.post(self.url, payload, headers, self.timeout)
+
     def extract(self, title: str, text: str, catalog: dict[str, str]) -> list[dict]:
-        """События из новости по каталогу {тип: описание}. Исключение LLMError — если дважды не вышло."""
+        """События из новости по каталогу {тип: описание}. Пустой список — модель не нашла событий.
+        LLMError(code) — сбой: тайм-аут, недоступность, 401/429 или дважды некорректный JSON."""
         system = SYSTEM_PROMPT.format(types="\n".join(f"- {t}: {d}" for t, d in catalog.items()),
                                       company_types=", ".join(COMPANY_TYPES))
         user = f"Заголовок: {title}\n\nТекст: {text or '(только заголовок)'}"
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        last: Exception | None = None
-        for _ in range(2):  # одна повторная попытка
+        last: LLMError | None = None
+        for _ in range(2):  # одна повторная попытка — только при некорректном ответе модели
             self.calls += 1
+            resp = self._send(self._payload(system, user))
             try:
-                resp = self.post(self.url, {
-                    "model": self.model, "temperature": 0,
-                    "response_format": {"type": "json_object"},
-                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                }, headers, self.timeout)
                 content = resp["choices"][0]["message"]["content"]
                 return validate(_extract_json(content), set(catalog))
-            except (LLMError, KeyError, IndexError, TypeError, ValueError, OSError) as exc:
+            except LLMError as exc:
                 last = exc
-        raise LLMError(f"LLM не дал валидный ответ: {last}")
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                last = LLMError(f"неожиданная структура ответа: {type(exc).__name__}", "bad_json")
+        raise last
+
+
+class GigaChatClient(LLMClient):
+    """GigaChat API: OAuth-токен Сбера (scope GIGACHAT_API_PERS) с кэшем, TLS по сертификату Минцифры."""
+
+    provider = "gigachat"
+
+    def __init__(self, auth_key: str, model: str = "GigaChat", api_url: str = GIGACHAT_API_URL,
+                 oauth_url: str = GIGACHAT_OAUTH_URL, scope: str = "GIGACHAT_API_PERS", timeout: float = 30,
+                 cafile: str | None = None, post=_post, clock=time.time) -> None:
+        super().__init__(api_url, model, "", timeout, post)
+        self._auth_key = auth_key
+        self.oauth_url = oauth_url
+        self.scope = scope
+        self.cafile = cafile if cafile is not None else (str(RU_ROOT_CA) if RU_ROOT_CA.exists() else None)
+        self.clock = clock
+        self._token = ""
+        self._expires = 0.0
+        self._token_lock = threading.Lock()
+        self._slot = threading.Semaphore(1)  # личный ключ: один одновременный облачный запрос
+        self._cooldown_until = 0.0
+        self.token_requests = 0
+
+    @classmethod
+    def from_env(cls) -> "GigaChatClient | None":
+        key = os.environ.get("GIGACHAT_AUTH_KEY")
+        if not key:
+            return None
+        return cls(key, os.environ.get("GIGACHAT_MODEL") or "GigaChat",
+                   api_url=os.environ.get("GIGACHAT_API_URL", GIGACHAT_API_URL),
+                   oauth_url=os.environ.get("GIGACHAT_OAUTH_URL", GIGACHAT_OAUTH_URL),
+                   scope=os.environ.get("GIGACHAT_SCOPE", "GIGACHAT_API_PERS"),
+                   timeout=float(os.environ.get("GIGACHAT_TIMEOUT", "30")))
+
+    def _payload(self, system: str, user: str) -> dict:
+        return {"model": self.model, "temperature": 0, "max_tokens": 1500,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+
+    def _access_token(self, force: bool = False) -> str:
+        with self._token_lock:
+            if force or not self._token or self.clock() + 60 >= self._expires:
+                self.token_requests += 1
+                resp = self.post(self.oauth_url, urlencode({"scope": self.scope}).encode(),
+                                 {"Authorization": f"Basic {self._auth_key}", "RqUID": str(uuid.uuid4()),
+                                  "Content-Type": "application/x-www-form-urlencoded"}, self.timeout, self.cafile)
+                token = resp.get("access_token") if isinstance(resp, dict) else None
+                if not token:
+                    raise LLMError("OAuth GigaChat: нет access_token в ответе", "http_401")
+                exp = float(resp.get("expires_at") or 0)
+                self._token = token
+                self._expires = exp / 1000 if exp > 1e11 else (exp or self.clock() + 1500)
+            return self._token
+
+    def _send(self, payload: dict) -> dict:
+        with self._slot:
+            if self.clock() < self._cooldown_until:
+                raise LLMError("GigaChat: ограничение частоты (429), ждём", "rate_limited")
+            for attempt in range(2):
+                headers = {"Authorization": f"Bearer {self._access_token(force=attempt > 0)}"}
+                try:
+                    return self.post(self.url, payload, headers, self.timeout, self.cafile)
+                except LLMError as exc:
+                    if exc.code == "http_401" and attempt == 0:
+                        log.info("GigaChat: токен отклонён (401), перевыпускаю")
+                        continue
+                    if exc.code == "http_429":
+                        self._cooldown_until = self.clock() + (getattr(exc, "retry_after", None) or 60)
+                    raise
+        raise LLMError("GigaChat: 401 после перевыпуска токена", "http_401")
+
+
+def from_env(provider: str | None = None) -> LLMClient | None:
+    """Клиент по LLM_PROVIDER (auto | gigachat | local | none). Ошибка конфигурации — ValueError."""
+    provider = (provider or os.environ.get("LLM_PROVIDER") or "auto").lower()
+    if provider == "none":
+        return None
+    if provider == "local":
+        client = LLMClient.from_env()
+        if not client:
+            raise ValueError("LLM_PROVIDER=local: задайте LLM_BASE_URL и LLM_MODEL")
+        return client
+    if provider == "gigachat":
+        client = GigaChatClient.from_env()
+        if not client:
+            raise ValueError("LLM_PROVIDER=gigachat: задайте GIGACHAT_AUTH_KEY")
+        return client
+    if provider != "auto":
+        raise ValueError(f"неизвестный LLM_PROVIDER={provider}: auto | gigachat | local | none")
+    return LLMClient.from_env() or GigaChatClient.from_env()

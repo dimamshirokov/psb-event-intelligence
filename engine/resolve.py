@@ -74,16 +74,17 @@ class Resolver:
         if ev.okved_targets or ev.type == "INDUSTRY_SUPPORT":
             return self._fan_out(ev, text)
 
+        self._code, self._lookup_failed = "company_unknown", False
         inns, reasons = self._identify(ev, text, polarity)
         if not inns:
-            ev.status, ev.reasons = "unresolved", reasons
+            ev.status, ev.reasons, ev.reason_code = "unresolved", reasons, self._code
             return [ev]
         msp = [i for i in inns if (self.store.company(i) or {}).get("is_msp", 1)]
         if not msp:
             c = self.store.company(inns[0]) or {}
             ev.inn = inns[0]
             self.enrich(ev)
-            ev.status = "not_msp"
+            ev.status, ev.reason_code = "not_msp", "not_msp"
             ev.reasons = reasons + [f"{c.get('name') or inns[0]} (ИНН {inns[0]}) не входит в реестр МСП — сигнал не выдаётся"]
             return [ev]
         inns = msp
@@ -92,6 +93,7 @@ class Resolver:
             e = ev if len(inns) == 1 else replace(ev, id="", inn=inn, sources=[])
             e.inn = inn
             e.reasons = list(reasons)
+            e.reason_code = "mapped"
             self.enrich(e)
             out.append(e)
         return out
@@ -103,8 +105,9 @@ class Resolver:
             return c
         try:
             c = self.online.company(inn)
-        except Exception as exc:
+        except Exception as exc:  # сбой внешней проверки — не то же самое, что «не найдено»
             log.warning("онлайн-проверка ИНН %s не удалась: %s", inn, exc)
+            self._lookup_failed = True
             return None
         if c:
             self.refresh()
@@ -114,8 +117,12 @@ class Resolver:
         where = "в ЕГРЮЛ" if self.online else "в реестре МСП"
         if ev.inn:
             if not inn_is_valid(ev.inn):
+                self._code = "inn_invalid"
                 return [], [f"ИНН {ev.inn} не проходит проверку контрольной суммы"]
             if not self._known(ev.inn):
+                if self._lookup_failed:
+                    self._code = "lookup_failed"
+                    return [], [f"ИНН {ev.inn}: внешняя проверка (ЕГРЮЛ/реестр МСП) не ответила"]
                 return [], [f"ИНН {ev.inn} не найден {where}"]
             return [ev.inn], ["ИНН указан в источнике и сверен с реестром"]
 
@@ -143,6 +150,7 @@ class Resolver:
                 picked = self._by_region(rows, text)
                 if picked:
                     return [picked], [f"«{cand}»: несколько тёзок, выбрана по региону из текста"]
+                self._code = "company_ambiguous"
                 return [], [f"«{cand}»: {len(rows)} компании с таким названием, нельзя однозначно определить ИНН"]
 
         found = [] if defendants else self._scan_names(text)
@@ -152,6 +160,7 @@ class Resolver:
             return found, ["Название компании найдено в тексте и сверено с базой компаний"]
 
         notes: list[str] = []
+        codes: list[str] = []
         if self.online:
             # онлайн ищем только то, что в тексте явно названо организацией (ООО «Х», компания «Х»),
             # иначе названия фильмов и проектов в кавычках давали бы случайных тёзок из ЕГРЮЛ
@@ -169,11 +178,19 @@ class Resolver:
                 except Exception as exc:
                     log.warning("поиск «%s» в ЕГРЮЛ не удался: %s", cand, exc)
                     notes.append(f"«{cand}»: ЕГРЮЛ недоступен ({type(exc).__name__})")
+                    codes.append("lookup_failed")
                     continue
                 notes.append(note)
+                codes.append(getattr(self.online, "last_code", None) or "company_unknown")
                 if company:
                     self.refresh()
                     return [company["inn"]], [note]
+        for code in ("company_ambiguous", "lookup_failed"):  # тёзки важнее сбоя, сбой важнее «не найдено»
+            if code in codes:
+                self._code = code
+                break
+        if self._lookup_failed and self._code == "company_unknown":
+            self._code = "lookup_failed"
         return [], notes or [f"Компания не найдена {where}"]
 
     def _scan_names(self, text: str) -> list[str]:
@@ -209,6 +226,7 @@ class Resolver:
         ]
         if not targets:
             ev.status, ev.reasons = "unresolved", ["Отраслевое событие: не удалось определить ОКВЭД"]
+            ev.reason_code = "industry_no_okved"
             return [ev]
         pool, total = self.store.companies_by_okved(targets, limit=FAN_OUT_LIMIT * 100)
         local = [c for c in pool if c.get("region") and region_mentioned(c["region"], text)]
@@ -225,6 +243,7 @@ class Resolver:
             hint = "" if self.registry_size else " (реестр не загружен: python -m engine init --registry <файл ФНС>)"
             ev.status, ev.reasons = "unresolved", [
                 f"В загруженном реестре МСП нет компаний с ОКВЭД {', '.join(targets)}{hint}"]
+            ev.reason_code = "industry_no_companies"
             return [ev]
         return out
 

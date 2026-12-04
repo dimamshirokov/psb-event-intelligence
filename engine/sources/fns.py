@@ -79,6 +79,7 @@ class FnsClient:
         self.limiter = RateLimiter(interval)
         self.calls = 0
         self.errors: list[str] = []
+        self.last_code = None  # машинный код последнего find_by_name: mapped | company_unknown | company_ambiguous
 
     # --- транспорт -------------------------------------------------------------
     def _json(self, url: str, data: dict | None = None) -> dict:
@@ -207,6 +208,7 @@ class FnsClient:
         """
         key = norm_company(name)
         if len(key) < 3:
+            self.last_code = "company_unknown"
             return None, f"«{name}»: слишком короткое название для поиска в ЕГРЮЛ"
         res = self.egrul_search(name)
         exact = [r for r in res["rows"] if norm_company(r["name"]) == key or norm_company(r["full_name"] or "") == key]
@@ -214,6 +216,7 @@ class FnsClient:
         if not alive:
             # действующей компании нет: тёзка, прекративший деятельность (ООО «СБЕР» 2018 г.), — почти
             # наверняка другое юрлицо, а новость — о живом бизнесе. ИНН не присваиваем.
+            self.last_code = "company_unknown"
             if exact:
                 return None, (f"«{name}»: в ЕГРЮЛ только прекратившие деятельность тёзки "
                               f"(например, ИНН {exact[0]['inn']}, {exact[0]['end_date']}), ИНН не присвоен")
@@ -221,9 +224,12 @@ class FnsClient:
         if len(alive) > 1:
             by_region = [r for r in alive if r.get("region") and region_mentioned(r["region"], text)]
             if len(by_region) != 1:
+                self.last_code = "company_ambiguous"
                 return None, f"«{name}»: в ЕГРЮЛ {len(alive)} действующих тёзки, ИНН однозначно не определить"
             alive = by_region
         if res["total"] > len(res["rows"]) and len(exact) == len(res["rows"]):
+            self.last_code = "company_ambiguous"
             return None, f"«{name}»: в ЕГРЮЛ {res['total']} совпадений, нужна уточняющая информация"
         r = alive[0]
+        self.last_code = "mapped"
         return self.company(r["inn"], r), f"«{name}» найдена в ЕГРЮЛ онлайн: ИНН {r['inn']}, ОГРН {r['ogrn']}"

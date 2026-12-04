@@ -30,6 +30,11 @@ def _canon(s: str) -> str:
     return re.sub(r"\s+", " ", (s or "").lower().translate(_QUOTES)).strip(" .")
 
 
+def _ru(x: float) -> str:
+    """0.5 → «0,50» (как в интерфейсе)."""
+    return f"{x:.2f}".replace(".", ",")
+
+
 def quote_found(quote: str, raw_text: str) -> bool:
     q = _canon(quote)
     return len(q) >= 10 and q in _canon(raw_text)
@@ -58,7 +63,7 @@ class Validator:
         t = self.trust_by_source.get(row["source"], self.trust_by_type.get(row["source_type"], 0.4))
         if row["hedged"]:
             t *= self.hedge
-        if row["parser"] == "llm" and row["confidence"] is not None:
+        if row["parser"] in ("llm", "gigachat", "local") and row["confidence"] is not None:
             t *= max(0.5, float(row["confidence"]))  # LLM не уверена в разборе → ниже доверие
         return round(t, 3)
 
@@ -86,16 +91,19 @@ class Validator:
             out.append(e)
         return out
 
-    def finish(self, row: dict, valid: bool, reasons: list[str], **extra) -> None:
+    def finish(self, row: dict, valid: bool, reasons: list[str], code: str, detail: dict | None = None,
+               **extra) -> None:
+        """Итог валидатора: машинный код причины (reason_code) и понятное объяснение (validation_reason)."""
         self.store.update("company_events", row["id"], status="validated", is_valid=valid,
-                          validation_reason="; ".join(reasons), **extra)
+                          validation_reason="; ".join(reasons), reason_code=code, reason_detail=detail, **extra)
         self.ctx.count("validated_valid" if valid else "validated_invalid")
         if self.ctx.on_event:
             self.ctx.on_event(row["id"])
 
-    def retract(self, e: dict, why: str) -> None:
+    def retract(self, e: dict, why: str, by: str) -> None:
         """Опровергнутое событие: снять валидность и отозвать уже выданные триггеры."""
-        self.store.update("company_events", e["id"], is_valid=False, awaiting=False,
+        self.store.update("company_events", e["id"], is_valid=False, awaiting=False, reason_code="retracted",
+                          related_event_id=by, reason_detail={"by": by},
                           validation_reason=(e["validation_reason"] or "") + f"; опровергнуто: {why}")
         active = self.store.rows("SELECT * FROM triggers WHERE event_id=? AND status='active'", (e["id"],))
         if active:
@@ -105,53 +113,59 @@ class Validator:
 
     def validate(self, row: dict) -> None:
         if not row["inn"]:  # родитель отраслевого события: проверяются дочерние записи
-            return self.finish(row, True, ["Групповое отраслевое событие, проверяются записи по компаниям"])
+            return self.finish(row, True, ["Групповое отраслевое событие, проверяются записи по компаниям"],
+                               "industry_group")
         reasons: list[str] = []
         c = self.store.company(row["inn"]) or {}
         # 1. существует ли компания
         if not c:
-            return self.finish(row, False, [f"ИНН {row['inn']} не найден в реестре МСП и ЕГРЮЛ"])
+            return self.finish(row, False, [f"ИНН {row['inn']} не найден в реестре МСП и ЕГРЮЛ"], "company_missing")
         where = "реестре МСП ФНС" if (c.get("origin") or "registry").startswith("registry") else "ЕГРЮЛ"
         reasons.append(f"Компания существует: {c.get('name')} в {where}" + (f", ОГРН {c['ogrn']}" if c.get("ogrn") else ""))
         # 2. активна ли она
         status = c.get("status") or "active"
         if status == "liquidated":
-            return self.finish(row, False, reasons + ["Деятельность компании прекращена"])
+            return self.finish(row, False, reasons + ["Деятельность компании прекращена"], "company_inactive")
         reasons.append("Компания действующая" if status == "active" else f"Статус компании: {status}")
         # 3. есть ли цитата
         raw = self.store.rows("SELECT title, text FROM raw_news WHERE id=?", (row["raw_id"],))
         raw_text = source_text(raw[0]["title"] or "", raw[0]["text"] or "") if raw else ""
         if not (row["quote"] or "").strip():
-            return self.finish(row, False, reasons + ["Нет цитаты из источника"])
+            return self.finish(row, False, reasons + ["Нет цитаты из источника"], "quote_missing")
         if not quote_found(row["quote"], raw_text):
-            return self.finish(row, False, reasons + ["Цитата не найдена в тексте источника"])
+            return self.finish(row, False, reasons + ["Цитата не найдена в тексте источника"], "quote_not_found")
         reasons.append("Цитата найдена в источнике")
         # 4. противоречивые события
         src = {"source": row["source"], "url": row["url"], "raw_id": row["raw_id"], "trust": self.trust(row)}
         related = self.related(row)
         if row["negated"]:
             for e in [e for e in related if e["is_valid"] or e["awaiting"]]:
-                self.retract(e, f"{row['source']}, {row['event_date'] or ''}: {row['title']}")
-            return self.finish(row, False, reasons + [f"Источник {row['source']} опровергает событие"],
+                self.retract(e, f"{row['source']}, {row['event_date'] or ''}: {row['title']}", row["id"])
+            return self.finish(row, False, reasons + [f"Источник {row['source']} опровергает событие"], "denied",
                                sources=[src], confidence=0.0)
-        if any(e["negated"] for e in related) and row["source_type"] not in self.official:
-            return self.finish(row, False, reasons + ["Противоречит более раннему опровержению"])
+        denial = next((e for e in related if e["negated"]), None)
+        if denial and row["source_type"] not in self.official:
+            return self.finish(row, False, reasons + ["Противоречит более раннему опровержению"], "contradicts_denial",
+                               related_event_id=denial["id"])
         alive = [e for e in related if e["is_valid"] or e["awaiting"]]
         if alive:
             base = alive[0]
             sources = json.loads(base["sources"] or "[]")
             if any(s.get("raw_id") == row["raw_id"] for s in sources):
-                return self.finish(row, False, reasons + [f"Дубль события {base['id']} из того же документа"])
+                return self.finish(row, False, reasons + [f"Дубль события {base['id']} из того же документа"],
+                                   "duplicate", related_event_id=base["id"])
             sources.append(src)
             conf = self.noisy_or(sources)
             fields = {"sources": sources, "confidence": conf}
             note = f"подтверждено источником {row['source']}, уверенность {conf:.2f}"
             if base["awaiting"] and conf >= self.threshold:
-                fields.update(is_valid=True, awaiting=False)
+                fields.update(is_valid=True, awaiting=False, reason_code="valid",
+                              reason_detail={"score": conf, "threshold": self.threshold})
                 note = f"Подтверждено вторым источником ({row['source']}), уверенность {conf:.2f}"
             self.store.update("company_events", base["id"],
                               validation_reason=(base["validation_reason"] or "") + "; " + note, **fields)
-            return self.finish(row, False, reasons + [f"Дубль: то же событие, что {base['id']} ({base['source']})"])
+            return self.finish(row, False, reasons + [f"Дубль: то же событие, что {base['id']} ({base['source']})"],
+                               "duplicate", related_event_id=base["id"])
         # 5. уверенность одного источника
         conf = self.noisy_or([src])
         if conf >= self.threshold:
@@ -159,10 +173,13 @@ class Validator:
             if row["event_type"] == "LIQUIDATION" and status == "active":  # статус для блокировки офферов
                 c["status"] = "liquidating"
                 self.store.upsert_companies([c])
-            return self.finish(row, True, reasons + [f"{kind} {row['source']}, уверенность {conf:.2f}"],
+            return self.finish(row, True, reasons + [f"{kind} {row['source']}, уверенность {conf:.2f}"], "valid",
+                               {"score": conf, "threshold": self.threshold},
                                sources=[src], confidence=conf, awaiting=False)
         why = "неуверенная формулировка, " if row["hedged"] else ""
-        return self.finish(row, False, reasons + [f"Ждёт подтверждения: {why}уверенность {conf:.2f} < {self.threshold}"],
+        return self.finish(row, False, reasons + [f"Ждёт подтверждения: {why}уверенность {_ru(conf)} при пороге "
+                                                  f"{_ru(self.threshold)}"], "awaiting_confirmation",
+                           {"score": conf, "threshold": self.threshold, "hedged": bool(row["hedged"])},
                            sources=[src], confidence=conf, awaiting=True)
 
 
@@ -177,5 +194,5 @@ def run(ctx: Context, limit: int = 500) -> int:
             ctx.count("validator_errors")
             log.exception("валидатор: ошибка на %s", row["id"])
             ctx.store.update("company_events", row["id"], status="validated", is_valid=False,
-                             validation_reason=f"ошибка валидатора ({now_iso()})")
+                             reason_code="validator_error", validation_reason=f"ошибка валидатора ({now_iso()})")
     return len(rows)

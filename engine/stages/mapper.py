@@ -43,12 +43,13 @@ def run(ctx: Context, limit: int = 500) -> int:
             found = resolver.resolve(ev, text, ctx.catalog.polarity(ev.type))
             if len(found) == 1 and found[0].status in ("unresolved", "not_msp"):
                 e = found[0]
-                ctx.store.update("company_events", row["id"], status="not_found", inn=e.inn,
-                                 map_reason="; ".join(e.reasons))
+                ctx.store.update("company_events", row["id"], status="not_found",
+                                 inn=e.inn if e.status == "not_msp" else row["inn"],
+                                 reason_code=e.reason_code or "company_unknown", map_reason="; ".join(e.reasons))
                 ctx.count("mapped_not_msp" if e.status == "not_msp" else "mapped_not_found")
             elif len(found) == 1:
                 e = found[0]
-                ctx.store.update("company_events", row["id"], status="mapped", inn=e.inn,
+                ctx.store.update("company_events", row["id"], status="mapped", inn=e.inn, reason_code="mapped",
                                  company_name=row["company_name"] or (e.company or {}).get("name"),
                                  map_reason="; ".join(e.reasons))
                 ctx.count("mapped")
@@ -58,8 +59,9 @@ def run(ctx: Context, limit: int = 500) -> int:
                     ctx.store.insert("company_events", {
                         **child_base, "id": "ce_" + short_hash(row["id"], e.inn), "parent_id": row["id"],
                         "inn": e.inn, "company_name": (e.company or {}).get("name"), "status": "mapped",
+                        "reason_code": "mapped",
                         "map_reason": "; ".join(e.reasons)})
-                ctx.store.update("company_events", row["id"], status="mapped", inn=None,
+                ctx.store.update("company_events", row["id"], status="mapped", inn=None, reason_code="industry_group",
                                  map_reason=f"Отраслевое событие разложено на {len(found)} компаний реестра МСП")
                 ctx.count("mapped", len(found))
             if ctx.on_event:
@@ -67,5 +69,6 @@ def run(ctx: Context, limit: int = 500) -> int:
         except Exception:
             ctx.count("mapper_errors")
             log.exception("маппер: ошибка на %s", row["id"])
-            ctx.store.update("company_events", row["id"], status="not_found", map_reason="ошибка маппера")
+            ctx.store.update("company_events", row["id"], status="not_found", reason_code="mapper_error",
+                             map_reason="ошибка маппера")
     return len(rows)

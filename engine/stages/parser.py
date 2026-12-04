@@ -111,7 +111,8 @@ def parse_rules(ctx: Context, raw: dict, extractor: Extractor) -> list[dict]:
 
 def parse_llm(ctx: Context, raw: dict) -> list[dict]:
     doc = _doc(raw)
-    key = f"llm:{ctx.llm.model}:{raw['id']}"
+    provider = getattr(ctx.llm, "provider", "llm")
+    key = f"llm:{provider}:{ctx.llm.model}:{raw['id']}"
     found = ctx.store.cache_get(key, ttl=30 * 86_400)
     if found is None:
         catalog = {t: s.label for t, s in ctx.catalog.specs.items() if s.patterns or t == "TENDER_WIN"}
@@ -128,40 +129,68 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
                    title=doc.title, description=doc.text[:600], date=e["event_date"] or doc.published_at,
                    url=doc.url, inn=e["inn"], company_name=e["company_name"], amount=e["amount"],
                    negated=e["negated"], hedged=e["hedged"], quote=e["quote"])
-        rows.append(_row(raw, ev, "llm", i, company_type=e["company_type"], role=e["role"],
+        rows.append(_row(raw, ev, provider, i, company_type=e["company_type"], role=e["role"],
                          location=e["location"], confidence=e["confidence"]))
     return rows
+
+
+LLM_ERROR_TEXT = {
+    "timeout": "тайм-аут модели", "unavailable": "модель недоступна", "http_401": "ошибка авторизации (401)",
+    "http_429": "ограничение частоты (429)", "rate_limited": "пауза после 429", "http_error": "ошибка HTTP модели",
+    "bad_json": "модель вернула некорректный JSON", "bad_schema": "ответ модели не по схеме",
+}
+
+
+def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict], dict]:
+    """События документа и исход разбора для raw_news.
+
+    outcome_code: events | no_events | llm_failed_rules_events | llm_failed_no_events.
+    parser_used — какой парсер фактически дал результат: structured | gigachat | local | rules."""
+    structured = '"event_type"' in (raw["meta"] or "")
+    if structured:
+        rows = parse_rules(ctx, raw, extractor)
+        return rows, {"parser_used": "structured", "outcome_code": "events" if rows else "no_events"}
+    if not ctx.llm:
+        rows = parse_rules(ctx, raw, extractor)
+        return rows, {"parser_used": "rules", "outcome_code": "events" if rows else "no_events",
+                      "note": None if rows else "Правила не нашли событий в тексте"}
+    provider = getattr(ctx.llm, "provider", "llm")
+    try:
+        rows = parse_llm(ctx, raw)
+        return rows, {"parser_used": provider, "outcome_code": "events" if rows else "no_events",
+                      "note": None if rows else f"Модель {provider} не нашла событий"}
+    except Exception as exc:  # тайм-аут, недоступность, 401/429, некорректный JSON → правила
+        code = getattr(exc, "code", None) or "unavailable"
+        ctx.count("llm_fallback")
+        log.warning("модель %s не разобрала %s (%s) — правила", provider, raw["id"], code)
+        rows = parse_rules(ctx, raw, extractor)
+        why = LLM_ERROR_TEXT.get(code, code)
+        if rows:
+            return rows, {"parser_used": "rules", "outcome_code": "llm_failed_rules_events", "llm_error": code,
+                          "note": f"Модель {provider}: {why}; события нашли резервные правила"}
+        return rows, {"parser_used": "rules", "outcome_code": "llm_failed_no_events", "llm_error": code,
+                      "note": f"Модель {provider}: {why}; резервные правила тоже не нашли событий"}
 
 
 def run(ctx: Context, limit: int = 500) -> int:
     extractor = Extractor(ctx.catalog)
     raws = ctx.store.rows("SELECT * FROM raw_news WHERE status='new' ORDER BY fetched_at, rowid LIMIT ?", (limit,))
     for raw in raws:
-        note = None
         try:
-            structured = '"event_type"' in (raw["meta"] or "")
-            if ctx.llm and not structured:
-                try:
-                    rows = parse_llm(ctx, raw)
-                except Exception as exc:  # LLM недоступна или ответила не по схеме → правила
-                    ctx.count("llm_fallback")
-                    note = f"LLM: {type(exc).__name__}, разобрано правилами"
-                    log.warning("LLM не разобрала %s: %s — правила", raw["id"], exc)
-                    rows = parse_rules(ctx, raw, extractor)
-            else:
-                rows = parse_rules(ctx, raw, extractor)
+            rows, outcome = parse_one(ctx, raw, extractor)
             for r in rows:
                 ctx.store.insert("company_events", r)
             ctx.count("events_parsed", len(rows))
             if not rows:
                 ctx.count("raw_irrelevant")
-            ctx.store.update("raw_news", raw["id"], status="processed", n_events=len(rows),
-                             note=note or ("нерелевантно" if not rows else None), processed_at=_now())
+            ctx.store.update("raw_news", raw["id"], status="processed", n_events=len(rows), processed_at=_now(),
+                             **{"note": None, "llm_error": None, **outcome})
         except Exception as exc:  # не зацикливаемся на «битой» записи: помечаем и идём дальше
             ctx.count("parser_errors")
             log.exception("парсер: ошибка на %s", raw["id"])
-            ctx.store.update("raw_news", raw["id"], status="processed", n_events=0,
-                             note=f"ошибка парсера: {type(exc).__name__}", processed_at=_now())
+            ctx.store.update("raw_news", raw["id"], status="processed", n_events=0, processed_at=_now(),
+                             outcome_code="parser_error", parser_used=None,
+                             note=f"ошибка парсера: {type(exc).__name__}")
     return len(raws)
 
 

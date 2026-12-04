@@ -72,7 +72,8 @@ class CollectorParserTest(StageBase):
         self.assertEqual(parser.run(self.ctx), 2)
         raw = {r["title"]: r for r in self.status("raw_news")}
         self.assertEqual({r["status"] for r in raw.values()}, {"processed"})
-        self.assertEqual(raw["Синоптики пообещали снегопад в Москве"]["note"], "нерелевантно")
+        irrelevant = raw["Синоптики пообещали снегопад в Москве"]
+        self.assertEqual((irrelevant["outcome_code"], irrelevant["parser_used"]), ("no_events", "rules"))
         ev = self.status("company_events")[0]
         self.assertEqual((ev["status"], ev["event_type"], ev["company_name"], ev["company_type"], ev["parser"]),
                          ("pending", "BRANCH_OPENING", "ЭкоПак", "ООО", "rules"))
@@ -112,7 +113,8 @@ class CollectorParserTest(StageBase):
         parser.run(self.ctx)
         ev = self.status("company_events")[0]
         self.assertEqual(ev["parser"], "rules")
-        self.assertIn("разобрано правилами", self.status("raw_news")[0]["note"])
+        raw = self.status("raw_news")[0]
+        self.assertEqual((raw["outcome_code"], raw["parser_used"]), ("llm_failed_rules_events", "rules"))
 
 
 class MapperValidatorTest(StageBase):

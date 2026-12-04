@@ -61,7 +61,11 @@ CREATE TABLE IF NOT EXISTS lookup_cache (key TEXT PRIMARY KEY, value TEXT, fetch
 """
 # колонки, добавленные после первой версии схемы: старые БД догоняются ALTER TABLE
 _MIGRATIONS = {
-    "ogrn": "TEXT", "is_msp": "INTEGER DEFAULT 1", "origin": "TEXT DEFAULT 'registry'", "checked_at": "TEXT",
+    "companies": {"ogrn": "TEXT", "is_msp": "INTEGER DEFAULT 1", "origin": "TEXT DEFAULT 'registry'",
+                  "checked_at": "TEXT"},
+    # диагностика «Почему нет сигнала»: машинные коды исхода в момент решения (старые записи — NULL)
+    "raw_news": {"parser_used": "TEXT", "outcome_code": "TEXT", "llm_error": "TEXT"},
+    "company_events": {"reason_code": "TEXT", "reason_detail": "TEXT", "related_event_id": "TEXT"},
 }
 
 COMPANY_FIELDS = (
@@ -121,10 +125,13 @@ class Store:
                 log.warning("SQLite не перешла в режим WAL (%s), возможны блокировки", mode)
             self.db.execute("PRAGMA synchronous=NORMAL")
             _retry(lambda: self.db.executescript(SCHEMA))
-            have = {r["name"] for r in self.db.execute("PRAGMA table_info(companies)")}
-            for col, typ in _MIGRATIONS.items():
-                if col not in have:
-                    self.db.execute(f"ALTER TABLE companies ADD COLUMN {col} {typ}")
+            for table, cols in _MIGRATIONS.items():
+                have = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
+                for col, typ in cols.items():
+                    if col not in have:
+                        self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_raw ON company_events(raw_id)")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_reason ON company_events(reason_code)")
             self.db.commit()
 
     def _reader(self) -> sqlite3.Connection:
@@ -282,6 +289,16 @@ class Store:
 
     def doc_counts(self) -> dict[str, int]:
         return self.status_counts("raw_news", "source")
+
+    def reprocess(self) -> int:
+        """Пересчитать все стадии по уже собранным документам: raw_news → new, события и триггеры удалить.
+        Реестр, кэш ЕГРЮЛ/LLM и состояние коннекторов сохраняются."""
+        def go(db):
+            db.execute("DELETE FROM triggers")
+            db.execute("DELETE FROM company_events")
+            return db.execute("UPDATE raw_news SET status='new', n_events=NULL, note=NULL, outcome_code=NULL,"
+                              " parser_used=NULL, llm_error=NULL, processed_at=NULL").rowcount
+        return self._write(go)
 
     def migrate_legacy(self) -> int:
         """Однократно перенести документы прежней схемы (documents) в raw_news(status=new) и удалить

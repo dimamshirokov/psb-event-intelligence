@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import api
+from .diagnostics import Diagnostics, Filters
 from .models import Document
 from .notify import Broker
 from .scheduler import Scheduler
@@ -22,6 +23,7 @@ ALLOWED_MANUAL_SOURCES = {"rbc", "ria", "interfax", "tass", "manual"}
 def make_handler(sched: Scheduler, broker: Broker):
     ctx = sched.ctx
     store, catalog = ctx.store, ctx.catalog
+    diag = Diagnostics(store, catalog)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -81,6 +83,20 @@ def make_handler(sched: Scheduler, broker: Broker):
                 where, args = (" WHERE status=?", (status,)) if status else ("", ())
                 return self._json(store.rows(f"SELECT * FROM company_events{where} ORDER BY rowid DESC LIMIT ?",
                                              (*args, limit)))
+            if url.path == "/api/diagnostics":
+                return self._json({"filters": Filters.from_query(q).__dict__, **diag.counts(Filters.from_query(q)),
+                                   "options": diag.options()})
+            if url.path == "/api/diagnostics/list":
+                level = q.get("level", ["event"])[0]
+                if level not in ("event", "document") or not q.get("reason"):
+                    return self._json({"error": "level=event|document и reason обязательны"}, 400)
+                page = int(q.get("page", ["1"])[0])
+                per = min(100, int(q.get("per_page", ["20"])[0]))
+                return self._json(diag.list(level, Filters.from_query(q), q["reason"][0], page, per))
+            if url.path == "/api/diagnostics/item":
+                level, item_id = q.get("level", ["event"])[0], (q.get("id") or [""])[0]
+                card = diag.event_card(item_id) if level == "event" else diag.document_card(item_id)
+                return self._json(card) if card else self._json({"error": "not found"}, 404)
             if url.path == "/api/funnel":
                 return self._json(api.funnel(store))
             if url.path == "/api/stats":

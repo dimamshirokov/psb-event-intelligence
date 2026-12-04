@@ -24,7 +24,7 @@ import webbrowser
 from pathlib import Path
 
 from . import api, registry
-from .llm import LLMClient
+from . import llm as llm_mod
 from .models import Document
 from .notify import Broker, default_notifiers
 from .scheduler import ORDER, STAGES, Scheduler, default_jobs
@@ -42,13 +42,13 @@ log = logging.getLogger("engine")
 
 
 def make_context(db: Path, sources=None, broker: Broker | None = None, console: bool = True,
-                 online: bool = True, llm: bool = True) -> Context:
+                 online: bool = True, llm: bool | str = True) -> Context:
     settings = load_settings()
     settings["notify"]["jsonl_path"] = str(ROOT / settings["notify"]["jsonl_path"])
     store = Store(db)
     store.migrate_legacy()
     ctx = Context(store=store, sources=sources or [], online=FnsClient(store) if online else None,
-                  llm=LLMClient.from_env() if llm else None, settings=settings,
+                  llm=_llm(llm), settings=settings,
                   notifiers=default_notifiers(settings, broker, console))
     if broker:
         def on_event(event_id: str) -> None:
@@ -57,10 +57,22 @@ def make_context(db: Path, sources=None, broker: Broker | None = None, console: 
                 broker.publish("event", api.event_view(store, ctx.catalog, rows[0]))
         ctx.on_event = on_event
     if ctx.llm:
-        log.info("парсер: LLM %s (%s)", ctx.llm.model, ctx.llm.url)
+        log.info("парсер новостей: %s, модель %s; структурные источники — без LLM; при сбое — правила",
+                 ctx.llm.provider, ctx.llm.model)
     else:
-        log.info("парсер: LLM не настроена (LLM_BASE_URL, LLM_MODEL) — правила config/events.json")
+        log.info("парсер новостей: правила config/events.json (LLM не выбрана: --llm, LLM_BASE_URL или GIGACHAT_AUTH_KEY)")
     return ctx
+
+
+def _llm(choice: bool | str):
+    """True → по окружению (LLM_PROVIDER, по умолчанию auto); False → без LLM; строка — провайдер."""
+    if choice is False:
+        return None
+    try:
+        return llm_mod.from_env(None if choice is True else choice)
+    except ValueError as exc:
+        print(f"Ошибка настройки LLM: {exc}", file=sys.stderr)
+        sys.exit(2)
 
 
 def reset_runtime(db: Path) -> None:
@@ -132,12 +144,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--db", type=Path, default=None, help=f"по умолчанию {DEFAULT_DB.relative_to(ROOT)}")
     ap.add_argument("--offline", action="store_true", help="не обращаться к ЕГРЮЛ/реестру МСП онлайн")
     ap.add_argument("--no-llm", action="store_true", help="парсер только на правилах, даже если LLM настроена")
+    ap.add_argument("--llm", choices=("auto", "gigachat", "local", "none"), default=None,
+                    help="парсер новостей: gigachat (GIGACHAT_AUTH_KEY), local (LLM_BASE_URL, LLM_MODEL), "
+                         "none — правила; по умолчанию LLM_PROVIDER или auto")
     sub = ap.add_subparsers(dest="cmd")
 
     p = sub.add_parser("live", help="реальные источники + дашборд (по умолчанию)")
     p.add_argument("--reset", action="store_true",
                    help="очистить накопленные события, поток и кэши (загруженный реестр МСП сохраняется)")
     p.add_argument("--once", action="store_true", help="один проход по источникам без сервера, затем статистика")
+    p.add_argument("--reprocess", action="store_true",
+                   help="пересчитать события по уже собранным документам (коды причин для диагностики)")
     for q in (p, sub.add_parser("serve"), sub.add_parser("replay", help="синтетический поток из tests/fixtures")):
         q.add_argument("--host", default="127.0.0.1")
         q.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
@@ -177,7 +194,7 @@ def main(argv: list[str] | None = None) -> None:
     names = args.sources.split(",") if getattr(args, "sources", None) else None
     cfg_interval = float(json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))["poll_interval_sec"])
     online = not args.offline
-    use_llm = not args.no_llm
+    use_llm = False if args.no_llm else (args.llm or True)
     if args.cmd in ("live", "serve", "replay", "watch", "run", "init", "ingest", "stage"):
         _lock = InstanceLock(db)  # noqa: F841 — держим до выхода процесса
         _lock.acquire()
@@ -196,6 +213,8 @@ def main(argv: list[str] | None = None) -> None:
         print_stats(Store(db), limit=20)
         return
 
+    if args.cmd == "live" and getattr(args, "reprocess", False):
+        print(f"Документов к повторной обработке: {Store(db).reprocess()}")
     if args.cmd == "run" or (args.cmd == "live" and args.once):
         if getattr(args, "reset", False):
             reset_runtime(db)
