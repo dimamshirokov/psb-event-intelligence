@@ -17,6 +17,21 @@ from .models import Document, Event
 from .textutil import find_amount, norm
 
 CONFIG = Path(__file__).resolve().parent.parent / "config" / "events.json"
+RUMOR = re.compile(r"по слухам|по данным источник|по неподтвержденн|якобы")
+
+
+def document_ref(text: str) -> str | None:
+    refs = set(re.findall(r"(?:контракт|договор|дело|закупк)[а-я]*\s*№\s*([а-яa-z0-9][а-яa-z0-9/-]*\d[а-яa-z0-9/-]*)", norm(text)))
+    return next(iter(refs)) if len(refs) == 1 else None
+
+
+def assertion_status(text: str) -> str:
+    text = norm(text)
+    if RUMOR.search(text):
+        return "rumor"
+    if re.search(r"\bпланиру|\bнамерен|рассматрива\w* возможност|ведет переговоры", text):
+        return "planned"
+    return "reported"
 
 
 @dataclass
@@ -97,15 +112,22 @@ class Extractor:
             ref=m.get("ref"),
             okved_targets=m.get("okved_targets", []),
             negated=bool(m.get("negated")),
+            assertion_status=m.get("assertion_status", "reported"),
+            subject_role=m.get("subject_role"),
+            extraction_method="structured",
+            evidence=m.get("evidence", []),
+            region_targets=m.get("region_targets", []),
+            effective_at=m.get("effective_at"),
+            conditions=m.get("conditions", []),
         )
 
     # --- текст ------------------------------------------------------------------
     def _from_text(self, doc: Document) -> list[Event]:
         full = norm(f"{doc.title}. {doc.text}")
-        sentences = _sentences(full)
+        sentences = _sentences(f"{doc.title}. {doc.text}")
         events: list[Event] = []
         for spec in self.catalog.specs.values():
-            hit = next((s for s in sentences if any(p.search(s) for p in spec.patterns)), None)
+            hit = next((s for s in sentences if any(p.search(norm(s)) for p in spec.patterns)), None)
             if hit is None or (spec.requires and not spec.requires.search(full)):
                 continue
             etype = spec.type
@@ -114,7 +136,7 @@ class Extractor:
             if any(e.type == etype for e in events):
                 continue
             # опровержение / неуверенность оцениваем по предложению с событием и заголовку
-            scope = f"{norm(doc.title)} {hit}"
+            scope = norm(f"{doc.title} {hit}")
             events.append(
                 Event(
                     type=etype,
@@ -127,10 +149,15 @@ class Extractor:
                     url=doc.url,
                     inn=doc.meta.get("inn"),
                     company_name=doc.meta.get("company"),
-                    amount=find_amount(hit) or find_amount(full),
+                    amount=find_amount(hit),
+                    ref=doc.meta.get("ref") or document_ref(full),
                     okved_targets=doc.meta.get("okved_targets", []),
                     negated=any(p.search(scope) for p in self.catalog.denial),
                     hedged=any(p.search(scope) for p in self.catalog.hedge),
+                    assertion_status=assertion_status(scope),
+                    evidence=[hit],
+                    region_targets=doc.meta.get("region_targets", []),
+                    conditions=doc.meta.get("conditions", []),
                 )
             )
         # «заключил контракт по итогам тендера» — это победа в тендере, не отдельное событие

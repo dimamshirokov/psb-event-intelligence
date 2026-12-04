@@ -2,9 +2,7 @@
 
 Уверенность события считается как noisy-OR по независимым источникам:
     conf = 1 - Π(1 - trust_i)
-Официальные реестры и суды дают высокое доверие сразу; одиночная новость с
-неуверенной формулировкой («по данным источников…») остаётся в статусе pending,
-пока её не подтвердит второй источник.
+Слухи не участвуют в подтверждении событий.
 """
 from __future__ import annotations
 
@@ -15,6 +13,7 @@ from pathlib import Path
 
 from .models import Event
 from .store import Store
+from .textutil import norm
 
 SETTINGS = Path(__file__).resolve().parent.parent / "config" / "settings.json"
 
@@ -61,14 +60,21 @@ class Verifier:
                 continue
             if abs((_day(e["date"]) - _day(ev.date)).days) > self.window:
                 continue
-            if ev.ref and e.get("ref") and ev.ref != e["ref"]:
-                continue  # разные закупки / дела одной компании — разные события
-            out.append(e)
+            if ev.ref or e.get("ref"):
+                same = bool(ev.ref and norm(ev.ref) == norm(e.get("ref") or ""))
+            else:
+                same = norm(ev.title).strip() == norm(e["title"]).strip() and norm(ev.description) == norm(e["description"])
+            if same and e.get("assertion_status", "reported") != "rumor":
+                out.append(e)
         return out
 
     def verify(self, ev: Event) -> Verdict:
         src = ev.sources[0]
         src["trust"] = self.trust(ev.source, ev.source_type, ev.hedged)
+        if ev.assertion_status == "rumor":
+            ev.status = "pending"
+            ev.reasons.append("Неподтверждённое сообщение. Исключено из расчёта сигналов.")
+            return Verdict("pending", ev)
         related = self._related(ev)
         official = ev.source_type in self.official
 
@@ -87,7 +93,8 @@ class Verifier:
             ev.reasons.append("Противоречит более раннему опровержению — сигнал не формируется")
             return Verdict("rejected", ev)
 
-        alive = [e for e in related if e["status"] in ("pending", "confirmed")]
+        alive = [e for e in related if e["status"] in ("pending", "confirmed")
+                 and e.get("assertion_status", "reported") == ev.assertion_status]
         if alive:
             base = alive[0]
             if any(s["doc_id"] == src["doc_id"] for s in base["sources"]):

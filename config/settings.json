@@ -16,7 +16,7 @@
     "dedup_window_days": 30
   },
   "rules": {
-    "risk_blocks_offers_days": 90
+    "risk_context_days": 90
   },
   "notify": {
     "jsonl_path": "output/stream.jsonl",

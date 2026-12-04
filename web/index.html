@@ -406,13 +406,14 @@ function recHTML(r, i) {
       <p class="headline">${esc(e.title)}</p>
       <div class="chips">${chips}</div>
       <div class="meta">
-        <span class="conf ${conf < 80 ? "mid" : ""}" data-tip="Уверенность проверки события">уверенность <span class="bars">${[0,1,2,3,4].map((n) => `<i class="${n < filled ? "f" : ""}"></i>`).join("")}</span><b>${conf}%</b></span>
+        <span class="conf ${conf < 80 ? "mid" : ""}" data-tip="Эвристическая оценка источников события">доверие к источникам <span class="bars">${[0,1,2,3,4].map((n) => `<i class="${n < filled ? "f" : ""}"></i>`).join("")}</span><b>${conf}%</b></span>
         <span>источник: ${srcs}</span>
         <button class="why-btn" aria-expanded="${open.has(r.record_id)}">Почему сработал триггер ${I.chev}</button>
       </div>
       <div class="explain"><div><div class="in">
         <ol>${e.reasons.map((x) => `<li><span>${esc(x)}</span></li>`).join("")}${r.triggers.map((t) => `<li><span><b>${esc(t.rule_id)}</b> · ${esc(t.why)}</span></li>`).join("")}</ol>
         ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ""}
+        ${r.manager_question ? `<p class="desc"><b>Вопрос менеджера</b> · ${esc(r.manager_question)}</p>` : ""}
         <details><summary>Запись потока в JSON</summary><pre class="json">${esc(JSON.stringify(r, null, 2))}</pre></details>
       </div></div></div>
     </div>

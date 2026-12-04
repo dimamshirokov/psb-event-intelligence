@@ -98,6 +98,7 @@ def make_handler(engine: Engine, broker: Broker):
                 "companies": engine.store.count_companies(),
                 "msp_companies": engine.store.count_companies(msp_only=True),
                 "documents": engine.store.doc_counts(),
+                "processing": engine.store.processing_counts(),
                 "event_status": engine.store.event_status_counts(),
                 "pipeline": dict(engine.stats),
             }

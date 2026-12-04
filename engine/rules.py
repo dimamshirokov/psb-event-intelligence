@@ -20,7 +20,7 @@ class RuleEngine:
         self.risk_types = [t for t, s in catalog.specs.items() if s.polarity == "risk"]
         self.rules = json.loads((ROOT / "config" / "rules.json").read_text(encoding="utf-8"))["rules"]
         settings = json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
-        self.block_days = settings["rules"]["risk_blocks_offers_days"]
+        self.context_days = settings["rules"]["risk_context_days"]
 
     def _matches(self, rule: dict, ev: Event) -> bool:
         if ev.type not in rule["event_types"]:
@@ -40,14 +40,10 @@ class RuleEngine:
             return False
         return True
 
-    def _offer_blocker(self, ev: Event) -> str | None:
-        """Причина не выдавать продуктовые офферы (необоснованные рекомендации не выдаются)."""
-        c = ev.company or {}
-        if c.get("status") == "liquidating":
-            return "компания в стадии ликвидации"
+    def _risk_context(self, ev: Event) -> str | None:
         when = datetime.fromisoformat(ev.date[:10])
         for e in self.store.events_for(ev.inn, self.risk_types):
-            if e["status"] == "confirmed" and 0 <= (when - datetime.fromisoformat(e["date"][:10])).days <= self.block_days:
+            if e["status"] == "confirmed" and 0 <= (when - datetime.fromisoformat(e["date"][:10])).days <= self.context_days:
                 return f"действующий риск-сигнал «{self.label_of(e['type'])}» от {e['date'][:10]}"
         return None
 
@@ -67,10 +63,14 @@ class RuleEngine:
             if not self._matches(rule, ev):
                 continue
             if rule["kind"] == "product":
-                blocker = blocker or self._offer_blocker(ev)
+                blocker = "компания в стадии ликвидации" if ev.company.get("status") in {"liquidating", "liquidated"} else None
                 if blocker:
                     blocked.append(rule["id"])
                     continue
             triggers.append(Trigger(rule["kind"], rule["product"], rule["id"], rule["why"].format(**ctx)))
         notes = [f"Офферы не выданы ({', '.join(blocked)}): {blocker}"] if blocked else []
+        if any(t.kind == "product" for t in triggers):
+            risk = self._risk_context(ev)
+            if risk:
+                notes.append("Перед обсуждением продукта проверить " + risk)
         return triggers, notes

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .models import Event
 from .store import Store
-from .textutil import find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, region_mentioned
+from .textutil import find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, regional_scope
 
 log = logging.getLogger("engine.resolve")
 _LEAD_QUOTE_RE = re.compile(r"^\s*[«\"“]([^»\"”]{2,60})[»\"”]\s+[а-яё]")
@@ -22,8 +22,6 @@ SCAN_LIMIT = 50_000  # свободный поиск названий по те�
 FAN_OUT_LIMIT = 50   # компаний на одно отраслевое событие  # онлайн-запросов по названиям на один документ (ЕГРЮЛ медленный и с лимитами)
 
 INDUSTRIES = Path(__file__).resolve().parent.parent / "config" / "industries.json"
-# у кого «к», «против», «в отношении» — тот и ответчик/должник в рисковом событии
-_DEFENDANT_CUES = ("к ", "против ", "в отношении ", "у ", "с ")
 
 
 class Resolver:
@@ -44,6 +42,7 @@ class Resolver:
 
     def refresh(self) -> None:
         self._names = None
+        self._registry_size = None
 
     @property
     def registry_size(self) -> int:
@@ -89,8 +88,7 @@ class Resolver:
         inns = msp
         out = []
         for inn in inns:
-            e = ev if len(inns) == 1 else replace(ev, id="", inn=inn, sources=[])
-            e.inn = inn
+            e = replace(ev, id="", inn=inn, sources=[])
             e.reasons = list(reasons)
             self.enrich(e)
             out.append(e)
@@ -112,6 +110,8 @@ class Resolver:
 
     def _identify(self, ev: Event, text: str, polarity: str) -> tuple[list[str], list[str]]:
         where = "в ЕГРЮЛ" if self.online else "в реестре МСП"
+        if ev.type in {"COURT_CLAIM", "ENFORCEMENT"} and ev.subject_role in {"claimant", "creditor"}:
+            return [], ["Указанная компания выступает заявителем"]
         if ev.inn:
             if not inn_is_valid(ev.inn):
                 return [], [f"ИНН {ev.inn} не проходит проверку контрольной суммы"]
@@ -119,15 +119,28 @@ class Resolver:
                 return [], [f"ИНН {ev.inn} не найден {where}"]
             return [ev.inn], ["ИНН указан в источнике и сверен с реестром"]
 
-        for inn in find_inns(text):
-            if self._known(inn):
-                return [inn], ["ИНН найден в тексте и сверен с реестром"]
-
-        candidates: list[str] = []
-        if ev.company_name:
-            candidates.append(ev.company_name)
+        inns = set(find_inns(text))
         org_names = find_org_names(text)
-        defendants = [m.strip() for m in _DEFENDANT_QUOTE_RE.findall(text)] if polarity == "risk" else []
+        defendants = _DEFENDANT_QUOTE_RE.findall(text) if polarity == "risk" else []
+        if ev.type in {"COURT_CLAIM", "ENFORCEMENT"}:
+            role_blocks = re.findall(r"\b(?:ответчик|должник)\b\s*[:—-]?\s*([^.;\n]*)", text, re.I)
+            role_inns = {inn for block in role_blocks for inn in find_inns(
+                re.split(r"\b(?:истец|взыскатель|кредитор)\b", block, flags=re.I)[0])}
+            if role_inns:
+                if len(role_inns) == 1 and self._known(next(iter(role_inns))):
+                    ev.subject_role = "defendant" if ev.type == "COURT_CLAIM" else "debtor"
+                    return list(role_inns), ["ИНН указан у ответчика или должника"]
+                return [], ["Не удалось однозначно определить ответчика или должника"]
+            defendants = [name for block in role_blocks for name in find_quoted(block)] or defendants
+            if defendants:
+                ev.subject_role = "defendant" if ev.type == "COURT_CLAIM" else "debtor"
+            elif re.search(r"\b(?:истец|взыскатель|кредитор)\b|\bподал\w* (?:\w+ ){0,2}иск", text, re.I):
+                return [], ["Источник называет заявителя, требуется проверка ответчика"]
+        if not defendants and len(inns) == 1 and self._known(next(iter(inns))):
+            return list(inns), ["ИНН найден в тексте и сверен с реестром"]
+        if len(inns) > 1 and not defendants and not ev.company_name:
+            return [], ["Несколько ИНН без однозначной привязки события"]
+        candidates = [ev.company_name] if ev.company_name and not defendants else []
         # в рисковом событии с явным ответчиком («иск к „Х“») истец не рассматривается
         pool = defendants if defendants else org_names + find_quoted(text)
         candidates += [c for c in pool if c not in candidates]
@@ -148,7 +161,7 @@ class Resolver:
         found = [] if defendants else self._scan_names(text)
         if found:
             if polarity == "risk" and len(found) > 1:
-                found = [self._defendant(found, text)]
+                return [], ["В тексте несколько компаний, роль ответчика требует проверки"]
             return found, ["Название компании найдено в тексте и сверено с базой компаний"]
 
         notes: list[str] = []
@@ -158,7 +171,7 @@ class Resolver:
             # плюс название в кавычках в начале заголовка: «Глоракс» не готов погасить облигации...
             lead = _LEAD_QUOTE_RE.match(ev.title or "")
             # (подлежащее заголовка идёт первым: «УльтимаТек» развернёт сеть для АО «Павлик» — событие УльтимаТек)
-            online = [ev.company_name] if ev.company_name else []
+            online = [ev.company_name] if ev.company_name and not defendants else []
             online += [d for d in defendants if d not in online]
             if lead and not defendants:
                 online.append(lead.group(1).strip())
@@ -186,17 +199,6 @@ class Resolver:
                 hay = hay.replace(f" {name} ", " ")
         return found
 
-    def _defendant(self, inns: list[str], text: str) -> str:
-        t = norm(text)
-        for inn in inns:
-            company = self.store.company(inn)
-            key = norm_company(company["name"]).split()[0]
-            idx = t.find(key)
-            window = t[max(0, idx - 20) : idx]
-            if any(cue in window for cue in _DEFENDANT_CUES):
-                return inn
-        return inns[0]
-
     def _by_region(self, rows: list[dict], text: str) -> str | None:
         t = norm(text)
         hits = [r["inn"] for r in rows if r.get("region") and norm(r["region"]).split()[0][:6] in t]
@@ -210,13 +212,16 @@ class Resolver:
         if not targets:
             ev.status, ev.reasons = "unresolved", ["Отраслевое событие: не удалось определить ОКВЭД"]
             return [ev]
-        pool, total = self.store.companies_by_okved(targets, limit=FAN_OUT_LIMIT * 100)
-        local = [c for c in pool if c.get("region") and region_mentioned(c["region"], text)]
-        companies = (local or pool)[:FAN_OUT_LIMIT]
-        scope = f"регион из текста, {len(local)} из {total}" if local else f"{len(companies)} из {total}"
+        regions = ev.region_targets or regional_scope(text)
+        if not regions and re.search(r"(?:только|исключительно) на территории|только для резидентов", norm(text)):
+            ev.status = "unresolved"
+            ev.reasons = ["Территория программы ограничена, требуется уточнить регион"]
+            return [ev]
+        companies, total = self.store.companies_by_okved(targets, regions=regions, limit=FAN_OUT_LIMIT)
+        scope = ", ".join(regions) if regions else "по России"
         out = []
         for c in companies:
-            e = replace(ev, id="", inn=c["inn"], okved_targets=targets, sources=[])
+            e = replace(ev, id="", inn=c["inn"], okved_targets=targets, region_targets=regions, sources=[])
             e.reasons = [f"Отраслевое событие: ОКВЭД {c['okved']} входит в {', '.join(targets)} "
                          f"(компаний МСП с такими ОКВЭД в реестре: {total}; выбраны крупнейшие, {scope})"]
             self.enrich(e)
@@ -224,7 +229,7 @@ class Resolver:
         if not out:
             hint = "" if self.registry_size else " (реестр не загружен: python -m engine init --registry <файл ФНС>)"
             ev.status, ev.reasons = "unresolved", [
-                f"В загруженном реестре МСП нет компаний с ОКВЭД {', '.join(targets)}{hint}"]
+                f"В загруженном реестре МСП нет компаний с ОКВЭД {', '.join(targets)} ({scope}){hint}"]
             return [ev]
         return out
 

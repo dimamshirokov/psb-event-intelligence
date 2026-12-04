@@ -7,12 +7,15 @@ busy_timeout 10 с. Каждый поток читает через своё с�
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 import sqlite3
 import threading
 import time
 from pathlib import Path
+
+from .textutil import region_matches
 
 log = logging.getLogger("engine.store")
 BUSY_TIMEOUT_MS = 10_000
@@ -56,6 +59,7 @@ COMPANY_FIELDS = (
 
 def _connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False)
+    conn.create_function("region_matches", 2, lambda r, t: region_matches(r or "", t), deterministic=True)
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
     return conn
@@ -93,9 +97,16 @@ class Store:
             for col, typ in _MIGRATIONS.items():
                 if col not in have:
                     self.db.execute(f"ALTER TABLE companies ADD COLUMN {col} {typ}")
+            cols = {r["name"] for r in self.db.execute("PRAGMA table_info(documents)")}
+            if "processing" not in cols:
+                self.db.execute("ALTER TABLE documents ADD COLUMN processing TEXT NOT NULL DEFAULT 'done'")
+            if "last_error" not in cols:
+                self.db.execute("ALTER TABLE documents ADD COLUMN last_error TEXT")
             self.db.commit()
 
     def _reader(self) -> sqlite3.Connection:
+        if getattr(self._local, "transaction", False):
+            return self.db
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = _connect(self.path)
@@ -117,8 +128,26 @@ class Store:
     def _q(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         return _retry(lambda: self._reader().execute(sql, args).fetchall())
 
+    @contextmanager
+    def transaction(self):
+        """Изменения одного документа видны читателям вместе с отметкой об успехе."""
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            self._local.transaction = True
+            try:
+                yield
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+            finally:
+                self._local.transaction = False
+
     def _write(self, fn):
         """Запись под замком через соединение-писатель, с откатом при ошибке и повтором при блокировке."""
+        if getattr(self._local, "transaction", False):
+            return fn(self.db)
+
         def go():
             with self.lock:
                 try:
@@ -156,7 +185,7 @@ class Store:
         return [(r["norm_name"], r["inn"]) for r in self._q(f"SELECT norm_name, inn FROM companies{where}")]
 
     def companies_by_okved(self, prefixes: list[str], registry_only: bool = True,
-                           limit: int | None = None) -> tuple[list[dict], int]:
+                           limit: int | None = None, regions: list[str] | None = None) -> tuple[list[dict], int]:
         """(компании, всего найдено) загруженного реестра МСП с ОКВЭД из списка.
 
         Компании, найденные онлайн по отдельным новостям, — случайная выборка, раскладывать на
@@ -165,6 +194,9 @@ class Store:
         extra = " AND is_msp=1 AND COALESCE(origin,'registry') LIKE 'registry%'" if registry_only else ""
         where = " OR ".join("(okved >= ? AND okved < ?)" for _ in prefixes)
         args: list = [x for p in prefixes for x in (p, p + "~")]
+        if regions:
+            extra += " AND (" + " OR ".join("region_matches(region, ?)" for _ in regions) + ")"
+            args.extend(regions)
         total = self._q(f"SELECT COUNT(*) c FROM companies WHERE ({where}){extra}", tuple(args))[0]["c"]
         order = (" ORDER BY CASE msp_category WHEN 'среднее' THEN 0 WHEN 'малое' THEN 1 ELSE 2 END,"
                  " COALESCE(employees,0) DESC")
@@ -230,14 +262,30 @@ class Store:
                 (key, json.dumps(value, ensure_ascii=False), time.time()))
 
     # --- документы -------------------------------------------------------------
-    def add_document(self, doc) -> bool:
+    def add_document(self, doc, processing="done") -> bool:
         """False, если такой документ уже обрабатывался (дубль на уровне источника)."""
         return self._x(
-            "INSERT OR IGNORE INTO documents (id, source, source_type, url, published_at, title, text, meta)"
-            " VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO documents (id, source, source_type, url, published_at, title, text, meta, processing)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
             (doc.id, doc.source, doc.source_type, doc.url, doc.published_at, doc.title, doc.text,
-             json.dumps(doc.meta, ensure_ascii=False)),
+             json.dumps(doc.meta, ensure_ascii=False), processing),
         ) == 1
+
+    def pending_documents(self):
+        from .models import Document
+        rows = self._q("SELECT * FROM documents WHERE processing IN ('queued','failed') ORDER BY rowid")
+        return [Document(source=r["source"], source_type=r["source_type"], title=r["title"], text=r["text"],
+                         published_at=r["published_at"], url=r["url"], meta=json.loads(r["meta"])) for r in rows]
+
+    def document_status(self, doc_id):
+        rows = self._q("SELECT processing FROM documents WHERE id=?", (doc_id,))
+        return rows[0]["processing"] if rows else None
+
+    def mark_document(self, doc_id, state, error=None):
+        self._x("UPDATE documents SET processing=?, last_error=? WHERE id=?", (state, error, doc_id))
+
+    def processing_counts(self):
+        return {r[0]: r[1] for r in self._q("SELECT processing, count(*) FROM documents GROUP BY processing")}
 
     # --- события ---------------------------------------------------------------
     def save_event(self, ev) -> None:

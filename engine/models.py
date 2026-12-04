@@ -55,6 +55,13 @@ class Event:
     okved_targets: list[str] = field(default_factory=list)  # для отраслевых событий
     negated: bool = False  # документ опровергает событие
     hedged: bool = False  # формулировка «по слухам», «может», «планирует»
+    assertion_status: str = "reported"  # reported | planned | rumor | proposal | adopted | effective
+    extraction_method: str = "rules"
+    subject_role: str | None = None
+    evidence: list[str] = field(default_factory=list)
+    region_targets: list[str] = field(default_factory=list)
+    effective_at: str | None = None
+    conditions: list[str] = field(default_factory=list)
     confidence: float = 0.0
     status: str = "new"  # new | pending | confirmed | rejected | duplicate | unresolved | suppressed
     reasons: list[str] = field(default_factory=list)
@@ -64,7 +71,8 @@ class Event:
 
     def __post_init__(self) -> None:
         if not self.id:
-            self.id = "ev_" + short_hash(self.doc_id, self.type, self.inn, self.title)
+            self.id = "ev_" + short_hash(self.doc_id, self.type, self.inn, self.title,
+                                         self.description, self.ref, self.company_name)
         if not self.sources:
             self.sources = [{"source": self.source, "type": self.source_type, "url": self.url, "doc_id": self.doc_id}]
 

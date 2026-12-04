@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import registry
 from .models import Document
+from .llm import Models
 from .notify import Broker, default_notifiers
 from .pipeline import Engine, load_settings
 from .server import serve
@@ -37,13 +38,14 @@ FIXTURES = ROOT / "tests" / "fixtures"
 log = logging.getLogger("engine")
 
 
-def make_engine(db: Path, broker: Broker | None = None, console: bool = True, online: bool = True) -> Engine:
+def make_engine(db: Path, broker: Broker | None = None, console: bool = True, online: bool = True,
+                use_models: bool = True) -> Engine:
     settings = load_settings()
     settings["notify"]["jsonl_path"] = str(ROOT / settings["notify"]["jsonl_path"])
     on_event = (lambda ev: broker.publish("event", ev)) if broker else None
     store = Store(db)
     return Engine(store, default_notifiers(settings, broker, console), on_event,
-                  online=FnsClient(store) if online else None)
+                  online=FnsClient(store) if online else None, models=Models.from_env() if use_models else None)
 
 
 def reset_runtime(db: Path) -> None:
@@ -62,7 +64,7 @@ def wipe(db: Path) -> None:
 
 
 def poll(engine: Engine, sources) -> int:
-    total = 0
+    total = len(engine.retry_pending())
     for src in sources:
         t0 = time.time()
         before = dict(engine.stats)
@@ -126,6 +128,7 @@ class InstanceLock:
 def print_stats(store: Store, limit: int = 10) -> None:
     docs = store.doc_counts()
     st = store.event_status_counts()
+    print("Обработка документов:", store.processing_counts())
     recs = store.list_records(10_000)
     print("Документы по источникам:", docs, "всего", sum(docs.values()))
     print("События по статусам:", st, "всего", sum(st.values()))
@@ -236,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
         wipe(db)
         n = registry.load(Store(db), FIXTURES / "msp_demo.csv")
         print(f"Синтетический реестр: {n} компаний (вымышленные, только для отладки) → {db}")
-        engine = make_engine(db, broker, online=False)
+        engine = make_engine(db, broker, online=False, use_models=False)
         sources = [DemoSource("demo", FIXTURES / "demo_feed.jsonl", batch=2)]
         interval = args.interval or 4.0
     else:
