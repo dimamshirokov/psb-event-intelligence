@@ -7,7 +7,7 @@ import socket
 import time
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import (
     HTTPRedirectHandler,
     HTTPSHandler,
@@ -18,6 +18,7 @@ from urllib.request import (
 
 from ..event_intelligence import verification_query
 from ..models import Document, short_hash
+from ..oss import fulltext
 from .base import LIMITER, USER_AGENT, Source, ssl_context
 from .integration import SourceUnavailable, request_json
 from .news_window import in_news_window, news_window
@@ -26,7 +27,9 @@ from .press import PRESS_FEEDS, PressPage, date_iso
 API = "https://api.tavily.com/search"
 
 
-def canonical_url(value, hosts):
+def canonical_url(value, hosts, keep_query=()):
+    """https-адрес разрешённого хоста без фрагмента; из строки запроса остаются только ключи keep_query
+    (например, стабильный `id` карточки у сайтов на Битрикс)."""
     p = urlsplit(value)
     host = p.hostname or ""
     if (
@@ -37,11 +40,14 @@ def canonical_url(value, hosts):
         or host not in hosts
     ):
         raise ValueError("unsupported publisher URL")
-    return urlunsplit(("https", host, p.path or "/", "", ""))
+    query = ""
+    if keep_query and p.query:
+        query = urlencode([(k, v) for k, v in parse_qsl(p.query) if k in keep_query])
+    return urlunsplit(("https", host, p.path or "/", query, ""))
 
 
-def public_url(value, hosts):
-    url = canonical_url(value, hosts)
+def public_url(value, hosts, keep_query=()):
+    url = canonical_url(value, hosts, keep_query)
     addresses = socket.getaddrinfo(urlsplit(url).hostname, 443, type=socket.SOCK_STREAM)
     if not addresses or any(
         not ipaddress.ip_address(row[4][0]).is_global for row in addresses
@@ -53,24 +59,27 @@ def public_url(value, hosts):
 class PublisherRedirect(HTTPRedirectHandler):
     max_redirections = 3
 
-    def __init__(self, hosts, allow=None):
+    def __init__(self, hosts, allow=None, keep_query=()):
         self.hosts = hosts
         self.allow = allow
+        self.keep_query = keep_query
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = public_url(newurl, self.hosts)
+        target = public_url(newurl, self.hosts, self.keep_query)
         if self.allow and not self.allow(target):
             raise ValueError("publisher redirect is outside the permitted paths")
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-def read_publisher(url, hosts, *, content_types=("text/html",), allow=None, conditional=None, response_cache=None):
-    url = public_url(url, hosts)
+def read_publisher(url, hosts, *, content_types=("text/html",), allow=None, conditional=None, response_cache=None,
+                   keep_query=(), cafile=None):
+    """cafile — дополнительный корневой сертификат (НУЦ Минцифры для части госсайтов); проверка TLS не отключается."""
+    url = public_url(url, hosts, keep_query)
     if allow and not allow(url):
         raise ValueError("publisher URL is outside the permitted paths")
     LIMITER.wait(urlsplit(url).hostname)
     opener = build_opener(
-        ProxyHandler({}), HTTPSHandler(context=ssl_context()), PublisherRedirect(hosts, allow)
+        ProxyHandler({}), HTTPSHandler(context=ssl_context(cafile)), PublisherRedirect(hosts, allow, keep_query)
     )
     with opener.open(
         Request(url, headers={"User-Agent": USER_AGENT, **(conditional or {})}), timeout=10
@@ -79,7 +88,7 @@ def read_publisher(url, hosts, *, content_types=("text/html",), allow=None, cond
             raise ValueError("publisher served an unexpected content type")
         raw = response.read(2_000_001)
         encoding = response.headers.get_content_charset() or "utf-8"
-        final_url = canonical_url(response.geturl(), hosts)
+        final_url = canonical_url(response.geturl(), hosts, keep_query)
         if response_cache is not None:
             for name in ("ETag", "Last-Modified"):
                 if value := response.headers.get(name):
@@ -104,6 +113,13 @@ class PageDate(HTMLParser):
 
 
 def publication(url, html):
+    """(title, text, published, engine) первичной публикации или None.
+
+    Сначала Trafilatura (текст и дата из разметки страницы), затем прежний разбор по классам издателя.
+    Без даты публикации на самой странице документ не принимается."""
+    extracted = fulltext.extract(html, url)
+    if extracted and extracted["title"] and extracted["published_at"]:
+        return extracted["title"], extracted["text"], extracted["published_at"], "trafilatura"
     host = urlsplit(url).hostname.removeprefix("www.")
     preset = next(
         (
@@ -151,7 +167,7 @@ def publication(url, html):
         date.fromisoformat((published or "")[:10])
     except ValueError:
         return None
-    return row["title"], row["text"][:12_000], published
+    return row["title"], row["text"][:12_000], published, "selectors"
 
 
 class Tavily:
@@ -267,7 +283,7 @@ class TavilySource(Source):
                         )
                     ):
                         continue
-                    title, text, published = found
+                    title, text, published, engine = found
                     if not in_news_window(published, start, end):
                         continue
                 except (KeyError, TypeError, ValueError, OSError):
@@ -287,6 +303,7 @@ class TavilySource(Source):
                             "discovery_task": task["kind"],
                             "discovery_query": task["query"],
                             "content_scope": "article",
+                            "fulltext_engine": engine,
                             **({"verification_task": task_id} if task_id else {}),
                         },
                     )

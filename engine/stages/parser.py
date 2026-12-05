@@ -369,9 +369,11 @@ def _enrich_rss(ctx, raw, extractor):
     if not article:
         ctx.count("rss_article_unavailable")
         return {**raw, "meta": json.dumps({**doc.meta, "fulltext_status": "needs_fulltext"})}
-    origin, text = article
+    origin, text, engine = article
     ctx.count("rss_article_enriched")
+    ctx.count(f"fulltext_{engine}")
     return {**raw, "text": text, "meta": json.dumps({**doc.meta, "origin_url": origin, "content_scope": "article",
+                                                    "fulltext_engine": engine,
                                                     "rss_preview": doc.text, "content_hash": short_hash(text),
                                                     "fulltext_status": "complete"})}
 

@@ -8,6 +8,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 
 from ..models import Document, now_iso
+from ..oss import fulltext
 from ..store import Store
 from .base import Source, http_get
 from .news_window import in_news_window, news_window
@@ -21,22 +22,34 @@ ARTICLE_FEEDS = {
 }
 
 
+def _same_title(expected: str, found: str) -> bool:
+    return bool(found) and " ".join(expected.casefold().split()) in " ".join(found.casefold().split())
+
+
 def read_article(doc):
+    """(origin, text, engine) полного текста короткой RSS-записи или None.
+
+    Страница загружается один раз; основной разбор — Trafilatura, при неуспехе — прежний разбор по
+    CSS-классу издателя. Текст принимается, только если заголовок страницы совпадает с записью ленты."""
     domain, selector = ARTICLE_FEEDS[doc.source]
     hosts = {domain, "www." + domain}
     if not urlsplit(doc.url).path.strip("/"):
         return None
     origin, html = read_publisher(doc.url, hosts)
+    minimum = max(160, 2 * len(doc.text))
+    extracted = fulltext.extract(html, origin)
+    if extracted and _same_title(doc.title, extracted["title"]) and len(extracted["text"]) >= minimum:
+        return origin, extracted["text"], "trafilatura"
     parser = PressPage(None, {"title": "h1", "text": selector})
     parser.feed(html)
     cells = list(parser.normalized())
     title = " ".join(row["title"] for row in cells if row.get("title"))
-    if not title or " ".join(doc.title.casefold().split()) not in " ".join(title.casefold().split()):
+    if not _same_title(doc.title, title):
         return None
     # Сохраняем границы абзацев, чтобы подпись к фото не склеивалась с началом события.
     blocks = (line for row in parser.cards for line in "".join(row.get("text", [])).splitlines())
     text = "\n".join(" ".join(line.split()) for line in blocks if line.strip())[:12_000]
-    return (origin, text) if len(text) >= max(160, 2 * len(doc.text)) else None
+    return (origin, text, "selectors") if len(text) >= minimum else None
 
 
 def _local(tag: str) -> str:

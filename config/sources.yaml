@@ -221,3 +221,26 @@ sources:
   expected_events: [BRANCH_OPENING, CAPITAL_INVESTMENT, EQUIPMENT_PURCHASE]
   per_poll: 4
   interval_seconds: 7200
+# Пилот 2.0: список карточек — newsworker (датированные блоки страницы), текст — Trafilatura; без этих
+# библиотек — поиск ссылок по article_path и разбор по классам. Блокеры кандидатов — docs/source-pilot.md.
+- name: retail_openings
+  kind: niche_html
+  enabled: true
+  url: https://www.retail.ru/news/theme/the-opening-and-closing-of-stores/
+  article_path: /news/[^/]+/
+  region: Россия
+  niche: розница, открытия и закрытия магазинов
+  expected_events: [BRANCH_OPENING, NEW_SALES_CHANNEL]
+  per_poll: 6
+  interval_seconds: 3600
+- name: himgrad
+  kind: niche_html
+  enabled: true
+  url: https://himgrad.ru/press/news.php
+  article_path: /press/news-detail\.php
+  keep_query: [id]
+  region: Татарстан
+  niche: индустриальные парки, резиденты
+  expected_events: [BRANCH_OPENING, CAPITAL_INVESTMENT, EARLY_RESIDENCY]
+  per_poll: 4
+  interval_seconds: 7200
