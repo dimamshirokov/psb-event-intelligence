@@ -59,7 +59,7 @@ class Rules:
 
 
 def _blocker(ctx: Context, rules: Rules, ev: dict, c: dict) -> str | None:
-    if rules.block_liquidating and c.get("status") == "liquidating":
+    if rules.block_liquidating and c.get("status") in {"liquidating","liquidated"}:
         return "компания в стадии ликвидации"
     if rules.block_days:
         risk_types = [t for t, s in ctx.catalog.specs.items() if s.polarity == "risk"]
@@ -103,7 +103,11 @@ def apply(ctx: Context, rules: Rules, ev: dict) -> tuple[list[dict], str | None,
             "rule_id": det.get("id") or f"{ev['event_type']}→{name}", "rule_source": rules.source,
         })
     if out:
-        return out, None, "triggered", {"unmet": unmet} if unmet else {}
+        risk_types = [k for k, spec in ctx.catalog.specs.items() if spec.polarity == "risk"]
+        note = "Проверить риски перед предложением" if ctx.store.rows(
+            "SELECT 1 FROM company_events WHERE inn=? AND is_valid=1 AND event_type IN ("
+            + ",".join("?" for _ in risk_types) + ") LIMIT 1", (ev["inn"], *risk_types)) else None
+        return out, note, "triggered", {"unmet": unmet} if unmet else {}
     if blocked:
         names = ", ".join(f"{b['rule']} «{b['trigger']}»" for b in blocked)
         return out, f"Офферы не выданы ({names}): {blocker}", "offers_blocked", {"blocked": blocked, "blocker": blocker,
@@ -116,15 +120,33 @@ def apply(ctx: Context, rules: Rules, ev: dict) -> tuple[list[dict], str | None,
 
 def run(ctx: Context, limit: int = 500) -> int:
     rules = Rules()
+    if ctx.store.rows("SELECT 1 FROM company_review_queue LIMIT 1"):
+        with ctx.store.transaction():
+            condition = "c.is_msp=0"
+            if rules.block_liquidating:
+                condition += " OR c.status IN ('liquidating','liquidated')"
+            ctx.store._x("UPDATE triggers SET status='blocked',rank=NULL WHERE kind='product' AND status='active' "
+                         "AND inn IN (SELECT c.inn FROM company_review_queue q JOIN companies c ON q.inn=c.inn "
+                         f"WHERE {condition})")
+            ctx.store._x("DELETE FROM company_review_queue")
     rows = ctx.store.rows("SELECT * FROM company_events WHERE status='validated' AND is_valid=1 AND inn IS NOT NULL"
                           " AND ruled_at IS NULL ORDER BY created_at, rowid LIMIT ?", (limit,))
     for ev in rows:
         try:
-            triggers, note, code, detail = apply(ctx, rules, ev)
-            for t in triggers:
-                ctx.store.insert("triggers", t)
-            ctx.store.update("company_events", ev["id"], ruled_at=now_iso(), rules_note=note, reason_code=code,
-                             reason_detail={**json.loads(ev["reason_detail"] or "{}"), **detail})
+            with ctx.store.transaction():
+                company = ctx.store.company(ev["inn"])
+                ctx.store.update("company_events",ev["id"],enrichment={k:company.get(k) for k in
+                                 ("name","ogrn","region","okved","msp_category","employees","status","checked_at")})
+                triggers, note, code, detail = apply(ctx, rules, ev)
+                for t in triggers:
+                    ctx.store.insert("triggers", t)
+                if ev["source"] == "fns_debt":
+                    ctx.store._x("UPDATE triggers SET status='superseded',rank=NULL WHERE inn=? AND kind='risk'"
+                                 " AND status='active' AND event_id IN (SELECT id FROM company_events WHERE inn=?"
+                                 " AND source='fns_debt' AND event_date < (SELECT MAX(event_date) FROM company_events"
+                                 " WHERE inn=? AND source='fns_debt' AND is_valid=1))", (ev["inn"],)*3)
+                ctx.store.update("company_events", ev["id"], ruled_at=now_iso(), rules_note=note, reason_code=code,
+                                 reason_detail={**json.loads(ev["reason_detail"] or "{}"), **detail})
             ctx.count("triggers", len(triggers))  # запись в поток уходит после ранжировщика (с rank)
             if ctx.on_event:
                 ctx.on_event(ev["id"])

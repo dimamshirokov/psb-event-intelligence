@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 import csv
 import io
 import xml.etree.ElementTree as ET
@@ -22,6 +23,8 @@ CATEGORY = {"1": "микро", "2": "малое", "3": "среднее"}
 
 def _row(**kw) -> dict:
     kw["norm_name"] = norm_company(kw.get("name") or "")
+    official = norm_company(kw.get("legal_name") or "")
+    kw["norm_legal_name"] = official if official and official != kw["norm_name"] else None
     kw.setdefault("status", "active")
     return kw
 
@@ -74,7 +77,7 @@ def _parse_fns_xml(stream) -> Iterator[dict]:
             continue
         ssch = el.get("ССЧР")
         yield _row(
-            inn=inn, ogrn=ogrn, name=name, okved=okved.get("КодОКВЭД") if okved is not None else None,
+            inn=inn, ogrn=ogrn, name=name, legal_name=org.get("НаимОрг") if org is not None else None, okved=okved.get("КодОКВЭД") if okved is not None else None,
             okved_extra=",".join(filter(None, extra)) or None, region=_region(el.find("СведМН/Регион")),
             msp_category=CATEGORY.get(el.get("КатСубМСП", ""), None), reg_date=None,
             employees=int(ssch) if ssch and ssch.isdigit() else None, founder_inn=None,
@@ -95,26 +98,35 @@ def read_fns(path: Path) -> Iterator[dict]:
             yield from _parse_fns_xml(f)
 
 
-def load(store: Store, path: str | Path, batch: int = 20000, progress=None) -> int:
-    """Потоковая загрузка реестра пачками. Для полного реестра (~7 млн записей) на время
-    загрузки отключаются fsync и индексы пересоздаются в конце."""
+def load(store: Store, path: str | Path, batch: int = 20000, progress=None, *, complete_snapshot=False) -> int:
+    """Пополнить реестр или атомарно сверить состав МСП по полному снимку."""
     path = Path(path)
     rows = read_csv(path) if path.suffix == ".csv" else read_fns(path)
-    big = path.suffix != ".csv"
-    if big:
-        store.bulk_begin()
-    total, buf = 0, []
-    try:
-        for r in rows:
-            buf.append(r)
+    total = 0
+
+    def save(buf):
+        if complete_snapshot:
+            store.db.executemany("INSERT OR IGNORE INTO snapshot_inns VALUES (?)", ((r["inn"],) for r in buf))
+        return store.upsert_companies(buf, registry_snapshot=True)
+
+    with store.transaction() if complete_snapshot else nullcontext():
+        if complete_snapshot:
+            store.db.execute("CREATE TEMP TABLE snapshot_inns (inn TEXT PRIMARY KEY) WITHOUT ROWID")
+        buf = []
+        for record in rows:
+            buf.append(record)
             if len(buf) >= batch:
-                total += store.upsert_companies(buf)
-                buf = []
+                total += save(buf)
+                buf.clear()
                 if progress:
                     progress(total)
         if buf:
-            total += store.upsert_companies(buf)
-    finally:
-        if big:
-            store.bulk_end()
+            total += save(buf)
+        if complete_snapshot:
+            if not total:
+                raise ValueError("Полный снимок МСП пуст")
+            store.db.execute("UPDATE companies SET was_msp=1,is_msp=0 WHERE is_msp=1 AND inn NOT IN"
+                             " (SELECT inn FROM snapshot_inns)")
+            store.db.execute("DROP TABLE snapshot_inns")
+    store.requeue_registry_matches()
     return total

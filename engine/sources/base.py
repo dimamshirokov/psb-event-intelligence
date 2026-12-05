@@ -41,10 +41,10 @@ class RateLimiter:
     def wait(self, host: str) -> None:
         with self._lock:
             now = time.monotonic()
-            delay = self._last.get(host, 0.0) + self.interval - now
-            if delay > 0:
-                time.sleep(delay)
-            self._last[host] = time.monotonic()
+            scheduled = max(now, self._last.get(host, 0) + self.interval)
+            self._last[host] = scheduled
+        if scheduled > now:
+            time.sleep(scheduled - now)
 
 
 LIMITER = RateLimiter(1.0)
@@ -113,7 +113,7 @@ def http_request(
         except (URLError, TimeoutError, ConnectionError):
             if attempt == retries:
                 raise
-        time.sleep(2 * (attempt + 1))
+        time.sleep(2 ** (attempt + 1))
     raise RuntimeError("unreachable")
 
 

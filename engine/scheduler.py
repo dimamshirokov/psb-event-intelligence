@@ -12,6 +12,8 @@ import threading
 import time
 from dataclasses import dataclass
 
+from .config import settings
+from .intelligence import interpret_pending
 from .stages import Context, collector, mapper, parser, ranker, rules, validator
 
 log = logging.getLogger("engine.scheduler")
@@ -36,9 +38,10 @@ STAGES = {
 ORDER = list(STAGES)
 
 
-def default_jobs(collect_interval: float = 600, stage_interval: float = 5) -> list[Job]:
+def default_jobs(collect_interval: float = 600, stage_interval: float | None = None) -> list[Job]:
+    stage_interval = stage_interval or settings()["scheduler"]["stage_interval"]
     return [Job("collector", collector.run, collect_interval, limit=0)] + [
-        Job(name, STAGES[name], stage_interval) for name in ORDER[1:]]
+        Job(name, STAGES[name], stage_interval, limit=settings()["pipeline"]["stage_limits"].get(name,settings()["pipeline"]["batch_size"])) for name in ORDER[1:]]
 
 
 class Scheduler:
@@ -85,16 +88,58 @@ class Scheduler:
         for k, v in self.drain().items():
             if k != "collector":
                 counts[k] = v
+        interpret_pending(self.ctx)
         return counts
 
     def run_forever(self, stop: threading.Event) -> None:
         """Каждая стадия запускается по своему интервалу; выбрала порцию целиком — сразу ещё раз."""
-        while not stop.is_set():
-            now = time.monotonic()
-            for job in self.jobs:
-                if stop.is_set() or now < job.next_at:
-                    continue
-                n = self.run_job(job)
-                full = job.limit and n >= job.limit
-                job.next_at = time.monotonic() + (0 if full else job.interval)
-            stop.wait(max(0.2, min(j.next_at for j in self.jobs) - time.monotonic()))
+        from concurrent.futures import ThreadPoolExecutor
+
+        jobs = list(self.jobs)
+        sources = []
+        collector_job = next((j for j in jobs if j.run is collector.run), None)
+        if collector_job:
+            sources = list(self.ctx.sources)
+            jobs.remove(collector_job)
+        pending = {}
+        analysis = None
+        next_analysis = 0
+        with ThreadPoolExecutor(max_workers=self.ctx.settings["pipeline"]["workers"]) as pool:
+            while not stop.is_set():
+                now = time.time()
+                deadlines = []
+                if analysis is not None and analysis.done():
+                    try:
+                        analysis.result()
+                    except Exception:
+                        log.exception("Ошибка фоновой интерпретации")
+                    analysis = None
+                if (self.ctx.llm or self.ctx.rank_llm) and analysis is None and now >= next_analysis:
+                    analysis = pool.submit(interpret_pending, self.ctx)
+                    next_analysis = now + self.ctx.settings["llm"]["poll_seconds"]
+                for src in sources:
+                    task = pending.get(src.name)
+                    if task and task.done():
+                        try:
+                            collector_job.last_count = task.result()
+                        except Exception:
+                            collector_job.errors += 1
+                            log.exception("Сбой сбора %s", src.name)
+                        collector_job.runs += 1
+                        del pending[src.name]
+                    if src.name not in pending:
+                        due = self.ctx.store.get_state("poll:" + src.name).get("next_at", 0)
+                        if due <= now:
+                            pending[src.name] = pool.submit(collector.run, self.ctx, sources=[src])
+                        else:
+                            deadlines.append(due - now)
+                for job in jobs:
+                    if time.monotonic() >= job.next_at and not stop.is_set():
+                        self.ctx.store.set_state("scheduler", {"heartbeat":time.time(), "stage":job.name})
+                        count = self.run_job(job)
+                        log.info("Scheduler %s: %d записей, ошибок %d", job.name,count,job.errors)
+                        job.next_at = time.monotonic() + (0 if job.limit and count >= job.limit else job.interval)
+                    deadlines.append(job.next_at-time.monotonic())
+                if pending:
+                    deadlines.append(1)
+                stop.wait(max(0.05,min(deadlines,default=5)))

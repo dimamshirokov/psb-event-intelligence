@@ -324,24 +324,24 @@ class EndToEndTest(Base):
                                      for x in risk for r in self.diag.list("event", Filters(risk_only=True), x, 1, 100)["items"]))
 
     def test_duplicate_and_retraction_link_to_origin(self):
-        self.ingest("ООО «ЭкоПак» подписало контракт о поставках упаковки", source="rbc")
-        self.ingest("ООО «ЭкоПак» подписало контракт о поставках упаковки для сетей", source="ria")
+        self.ingest("ООО «ЭкоПак» подписало контракт № 125 о поставках упаковки", source="rbc")
+        self.ingest("ООО «ЭкоПак» подписало контракт № 125 о поставках упаковки для сетей", source="ria")
         dup = self.diag.list("event", Filters(), "duplicate")["items"][0]
         card = self.diag.event_card(dup["id"])
         self.assertEqual(card["related"]["source"], "rbc")
-        self.ingest("ООО «ЭкоПак» опровергло сообщения о подписании контракта", source="tass")
+        self.ingest("ООО «ЭкоПак» опровергло сообщения о подписании контракта № 125", source="tass")
         _, events, _ = self.counts()
         self.assertEqual((events.get("retracted"), events.get("denied")), (1, 1))
         ret = self.diag.event_card(self.diag.list("event", Filters(), "retracted")["items"][0]["id"])
         self.assertEqual(ret["related"]["source"], "tass")  # переход к опровержению
 
     def test_rule_not_matched_and_blocked_show_rule_and_condition(self):
-        self.ingest("ФНС заблокировала расчётные счета ООО «ЭкоПак» из-за недоимки", source="fns", source_type="registry")
+        self.ingest("ООО «ЭкоПак» в стадии ликвидации", source="fns", source_type="registry")
         self.ingest("ООО «ЭкоПак» открыло новый цех в Твери", source="egrul", source_type="registry")
         item = self.diag.list("event", Filters(), "offers_blocked")["items"][0]
         text = self.diag.event_card(item["id"])["explanation"]
         self.assertIn("P-BRANCH-CREDIT", text)
-        self.assertIn("действующий риск-сигнал", text)
+        self.assertIn("ликвидации", text)
 
     def test_reprocess_restores_reason_codes(self):
         self.ingest(ECOPACK_TAX)

@@ -127,17 +127,17 @@ class PipelineTest(unittest.TestCase):
         self.assertLessEqual({s["source"] for s in pribor[0]["event"]["sources"]}, {"rbc", "ria"})
         self.assertEqual(self.ctx.stats["raw_duplicates"], 1)
 
-    def test_offers_blocked_by_risk_and_liquidation(self):
+    def test_offers_reviewed_for_risk_and_blocked_for_liquidation(self):
         self.run_demo()
         names = {r["company"]["name"] for r in self.out if r["event"]["polarity"] == "sales"}
-        self.assertNotIn("ООО «Гермес Логистик»", names)
+        self.assertIn("ООО «Гермес Логистик»", names)
         self.assertNotIn("ООО «ГрандМаркет»", names)
 
     def test_rumor_confirmed_by_registry(self):
         self.run_demo()
         k = [r for r in self.out if r["company"]["name"] == "ООО «Пекарня Колосок»"]
         self.assertEqual(len(k), 1)
-        self.assertEqual({s["source"] for s in k[0]["event"]["sources"]}, {"rbc", "egrul"})
+        self.assertEqual({s["source"] for s in k[0]["event"]["sources"]}, {"egrul"})
 
     def test_ambiguous_and_unknown_not_emitted(self):
         self.run_demo()

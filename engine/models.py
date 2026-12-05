@@ -4,7 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+
+MOSCOW = timezone(timedelta(hours=3))
 
 
 def now_iso() -> str:
@@ -61,6 +63,8 @@ class Event:
     sources: list[dict] = field(default_factory=list)
     company: dict = field(default_factory=dict)  # обогащение из реестра
     quote: str = ""  # фрагмент исходного текста, подтверждающий событие
+    role: str | None = None
+    attributes: dict = field(default_factory=dict)
     reason_code: str = ""  # машинный код решения маппера (company_unknown, not_msp, lookup_failed...)
     id: str = ""
 

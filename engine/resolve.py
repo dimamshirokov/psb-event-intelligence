@@ -5,17 +5,19 @@ import json
 import logging
 import re
 from dataclasses import replace
+from difflib import SequenceMatcher
 from datetime import date
 from pathlib import Path
 
+from .config import settings
 from .models import Event
 from .store import Store
-from .textutil import find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, region_mentioned
+from .textutil import find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, program_regions
 
 log = logging.getLogger("engine.resolve")
 _LEAD_QUOTE_RE = re.compile(r"^\s*[«\"“]([^»\"”]{2,60})[»\"”]\s+[а-яё]")
 # ответчик/должник в рисковом событии: «иск к „М.Видео“», «против „Х“», «у „Х“», «в отношении „Х“»
-_DEFENDANT_QUOTE_RE = re.compile(r"(?:\bк|\bпротив|\bу|в отношении)\s+(?:[А-ЯA-Z]{2,4}\s+)?[«\"“]([^»\"”]{2,60})[»\"”]")
+_DEFENDANT_QUOTE_RE = re.compile(r"(?:\bк|\bпротив|\bу|в отношении|\bответчик\s*[:—-]?|\bдолжник\s*[:—-]?)\s+(?:[А-ЯA-Z]{2,4}\s+)?[«\"“]([^»\"”]{2,60})[»\"”]", re.I)
 MAX_ONLINE_NAMES = 3
 SCAN_LIMIT = 50_000  # свободный поиск названий по тексту — только для небольшого реестра (на 7 млн имён
                      # почти любое слово — чьё-то название)
@@ -24,6 +26,17 @@ FAN_OUT_LIMIT = 50   # компаний на одно отраслевое со�
 INDUSTRIES = Path(__file__).resolve().parent.parent / "config" / "industries.json"
 # у кого «к», «против», «в отношении» — тот и ответчик/должник в рисковом событии
 _DEFENDANT_CUES = ("к ", "против ", "в отношении ", "у ", "с ")
+
+
+_BRAND_OWNER = re.compile(
+    r'(?:оператор|владелец|владельцем)\s+бренда\s+[«"]([^»"]+)[»"]\s*(?:является|[—–:-])\s*'
+    r'(?:ООО|АО|ПАО|ИП)\s+[«"]([^»"]+)[»"]', re.I)
+_OGRN = re.compile(r"\bОГРН(?:ИП)?\s*[:№]?\s*(\d{15}|\d{13})(?!\d)", re.I)
+
+
+def registered_names(company):
+    return {name for name in (company.get("norm_name"),company.get("norm_legal_name"),
+                              norm_company(company.get("name") or "")) if name}
 
 
 class Resolver:
@@ -79,7 +92,14 @@ class Resolver:
         if not inns:
             ev.status, ev.reasons, ev.reason_code = "unresolved", reasons, self._code
             return [ev]
-        msp = [i for i in inns if (self.store.company(i) or {}).get("is_msp", 1)]
+        msp = []
+        for inn in inns:
+            c = self.store.company(inn) or {}
+            historical = ev.type in {"LIQUIDATION","BANKRUPTCY"} and c.get("was_msp")
+            if c.get("is_msp") or historical:
+                msp.append(inn)
+                if historical and not c.get("is_msp"):
+                    reasons.append("Принадлежность к МСП подтверждена предыдущей записью реестра")
         if not msp:
             c = self.store.company(inns[0]) or {}
             ev.inn = inns[0]
@@ -115,31 +135,81 @@ class Resolver:
 
     def _identify(self, ev: Event, text: str, polarity: str) -> tuple[list[str], list[str]]:
         where = "в ЕГРЮЛ" if self.online else "в реестре МСП"
+        defendants = _DEFENDANT_QUOTE_RE.findall(text) if polarity == "risk" else []
+        if ev.type in {"COURT_CLAIM", "ENFORCEMENT"}:
+            if ev.role in {"claimant", "creditor", "истец", "взыскатель"} or (
+                not defendants and re.search(r"\b(истец|взыскатель|подал[аи]? иск)\b", text, re.I)
+            ):
+                self._code = "company_ambiguous"
+                return [], ["Указан инициатор взыскания, должник требует подтверждения"]
+            if defendants and ev.inn:
+                named = self._known(ev.inn) or {}
+                if not registered_names(named).intersection(norm_company(n) for n in defendants):
+                    self._code = "company_ambiguous"
+                    return [], ["ИНН не соответствует указанному в публикации ответчику"]
+        reported_name = norm_company(ev.company_name or "")
+        owners = {norm_company(owner) for brand,owner in _BRAND_OWNER.findall(text)
+                  if norm_company(brand) == reported_name}
+        if len(owners) > 1:
+            self._code = "company_ambiguous"
+            return [], ["Для бренда названы разные юридические лица"]
+        actor = next(iter(owners),reported_name)
+        ogrns = set(_OGRN.findall(text))
+        if actor and len(ogrns) == 1 and not defendants:
+            rows = self.store.rows("SELECT * FROM companies WHERE ogrn=?", (next(iter(ogrns)),))
+            if len(rows) == 1 and (not ev.inn or ev.inn == rows[0]["inn"]):
+                names = registered_names(rows[0])
+                # Опечатку допускаем только при точном независимом регистрационном номере.
+                near = any(SequenceMatcher(None, actor, n, autojunk=False).ratio() >= settings()["resolver"]["name_similarity"]
+                           for n in names if len(n) >= 5 and len(actor) >= 5)
+                orgs = {norm_company(n) for n in find_org_names(text)}
+                if (actor in names or near) and orgs.issubset({actor,reported_name} | names):
+                    return [rows[0]["inn"]], ["ОГРН совпал с реестром, наименование стороны подтверждено"]
         if ev.inn:
             if not inn_is_valid(ev.inn):
                 self._code = "inn_invalid"
                 return [], [f"ИНН {ev.inn} не проходит проверку контрольной суммы"]
-            if not self._known(ev.inn):
+            company = self._known(ev.inn)
+            if not company:
                 if self._lookup_failed:
                     self._code = "lookup_failed"
                     return [], [f"ИНН {ev.inn}: внешняя проверка (ЕГРЮЛ/реестр МСП) не ответила"]
                 return [], [f"ИНН {ev.inn} не найден {where}"]
+            if ev.company_name and actor not in registered_names(company):
+                self._code = "company_ambiguous"
+                return [], ["Наименование в событии расходится с владельцем ИНН"]
             return [ev.inn], ["ИНН указан в источнике и сверен с реестром"]
 
-        for inn in find_inns(text):
-            if self._known(inn):
-                return [inn], ["ИНН найден в тексте и сверен с реестром"]
+        inns = set(find_inns(text))
+        if not defendants and not ev.company_name and len(inns) == 1 and self._known(next(iter(inns))):
+            return list(inns), ["Единственный ИНН из текста подтверждён"]
+        if not defendants and not ev.company_name and len(inns) > 1:
+            self._code = "company_ambiguous"
+            return [], ["Несколько ИНН без установленной роли"]
 
         candidates: list[str] = []
         if ev.company_name:
-            candidates.append(ev.company_name)
+            candidates.append(actor if owners else ev.company_name)
         org_names = find_org_names(text)
-        defendants = [m.strip() for m in _DEFENDANT_QUOTE_RE.findall(text)] if polarity == "risk" else []
         # в рисковом событии с явным ответчиком («иск к „Х“») истец не рассматривается
         pool = defendants if defendants else org_names + find_quoted(text)
-        candidates += [c for c in pool if c not in candidates]
+        if defendants:
+            candidates = list(dict.fromkeys(defendants))
+        elif not candidates:
+            candidates = list(dict.fromkeys(pool))
+        if ev.type in {"COURT_CLAIM", "ENFORCEMENT"} and ev.role == "subject" and re.search(
+            r"подал\w* (?:\w+ ){0,2}иск|\bистец\b|\bвзыскатель\b", norm(text)) and not defendants:
+            self._code = "company_ambiguous"
+            return [], ["В источнике назван истец, ИНН ответчика не установлен"]
         for cand in candidates:
             rows = self.store.companies_by_norm(norm_company(cand))
+            if inns:
+                identified = [r for r in rows if r["inn"] in inns]
+                if len(identified) == 1:
+                    return [identified[0]["inn"]], ["Название стороны и ИНН совпали с реестром"]
+                if len(inns) == 1 and rows and not identified:
+                    self._code = "company_ambiguous"
+                    return [], ["ИНН и наименование стороны относятся к разным компаниям"]
             if self.online:
                 # в реестре МСП нет крупных тёзок («Магнит» МСП ≠ ПАО «Магнит»), поэтому при доступном
                 # ЕГРЮЛ по названию сопоставляем только с уже проверенными в ЕГРЮЛ компаниями
@@ -147,16 +217,20 @@ class Resolver:
             if len(rows) == 1:
                 return [rows[0]["inn"]], [f"Компания «{cand}» сопоставлена с базой компаний по названию"]
             if len(rows) > 1:
-                picked = self._by_region(rows, text)
+                attrs = ev.attributes or {}
+                identified = [r for r in rows if (attrs.get("ogrn") and r.get("ogrn") == attrs["ogrn"])
+                              or (r.get("okved") and re.search(r"ОКВЭД\s*" + re.escape(r["okved"]) + r"(?![.\d])", text, re.I))]
+                picked = identified[0]["inn"] if len(identified) == 1 else self._by_region(rows,text)
                 if picked:
                     return [picked], [f"«{cand}»: несколько тёзок, выбрана по региону из текста"]
                 self._code = "company_ambiguous"
                 return [], [f"«{cand}»: {len(rows)} компании с таким названием, нельзя однозначно определить ИНН"]
 
-        found = [] if defendants else self._scan_names(text)
+        found = [] if candidates else self._scan_names(text)
         if found:
             if polarity == "risk" and len(found) > 1:
-                found = [self._defendant(found, text)]
+                self._code = "company_ambiguous"
+                return [], ["Несколько сторон без однозначного должника"]
             return found, ["Название компании найдено в тексте и сверено с базой компаний"]
 
         notes: list[str] = []
@@ -167,7 +241,7 @@ class Resolver:
             # плюс название в кавычках в начале заголовка: «Глоракс» не готов погасить облигации...
             lead = _LEAD_QUOTE_RE.match(ev.title or "")
             # (подлежащее заголовка идёт первым: «УльтимаТек» развернёт сеть для АО «Павлик» — событие УльтимаТек)
-            online = [ev.company_name] if ev.company_name else []
+            online = [ev.company_name] if ev.company_name and not defendants else []
             online += [d for d in defendants if d not in online]
             if lead and not defendants:
                 online.append(lead.group(1).strip())
@@ -203,17 +277,6 @@ class Resolver:
                 hay = hay.replace(f" {name} ", " ")
         return found
 
-    def _defendant(self, inns: list[str], text: str) -> str:
-        t = norm(text)
-        for inn in inns:
-            company = self.store.company(inn)
-            key = norm_company(company["name"]).split()[0]
-            idx = t.find(key)
-            window = t[max(0, idx - 20) : idx]
-            if any(cue in window for cue in _DEFENDANT_CUES):
-                return inn
-        return inns[0]
-
     def _by_region(self, rows: list[dict], text: str) -> str | None:
         t = norm(text)
         hits = [r["inn"] for r in rows if r.get("region") and norm(r["region"]).split()[0][:6] in t]
@@ -228,10 +291,12 @@ class Resolver:
             ev.status, ev.reasons = "unresolved", ["Отраслевое событие: не удалось определить ОКВЭД"]
             ev.reason_code = "industry_no_okved"
             return [ev]
-        pool, total = self.store.companies_by_okved(targets, limit=FAN_OUT_LIMIT * 100)
-        local = [c for c in pool if c.get("region") and region_mentioned(c["region"], text)]
-        companies = (local or pool)[:FAN_OUT_LIMIT]
-        scope = f"регион из текста, {len(local)} из {total}" if local else f"{len(companies)} из {total}"
+        regions = program_regions(text)
+        if not regions and re.search(r"(?:только|исключительно) на территории", norm(text)):
+            ev.status, ev.reason_code, ev.reasons = "unresolved", "industry_no_companies", ["Уточнить территорию программы"]
+            return [ev]
+        companies,total = self.store.companies_by_okved(targets,limit=FAN_OUT_LIMIT,regions=regions)
+        scope = ", ".join(regions) or "по России"
         out = []
         for c in companies:
             e = replace(ev, id="", inn=c["inn"], okved_targets=targets, sources=[])

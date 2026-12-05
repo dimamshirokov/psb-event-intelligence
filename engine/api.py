@@ -33,7 +33,7 @@ def display_status(e: dict, has_triggers: bool) -> str:
 
 def event_view(store: Store, catalog: Catalog, e: dict, has_triggers: bool | None = None) -> dict:
     if has_triggers is None:
-        has_triggers = bool(store.rows("SELECT 1 FROM triggers WHERE event_id=? LIMIT 1", (e["id"],)))
+        has_triggers = bool(store.rows("SELECT 1 FROM triggers WHERE event_id=? AND status='active' LIMIT 1", (e["id"],)))
     reasons = [x for r in (e.get("map_reason"), e.get("validation_reason"), e.get("rules_note")) if r
                for x in r.split("; ") if x]
     return {
@@ -41,13 +41,14 @@ def event_view(store: Store, catalog: Catalog, e: dict, has_triggers: bool | Non
         "polarity": catalog.polarity(e["event_type"]), "status": display_status(e, has_triggers),
         "stage_status": e["status"], "is_valid": e["is_valid"], "inn": e["inn"],
         "company_name": e["company_name"], "company_type": e["company_type"], "role": e["role"],
+        "mapping_status":e["mapping_status"], "validation_status":e["validation_status"], "assertion":e["assertion"],
         "location": e["location"], "event_date": e["event_date"], "quote": e["quote"], "parser": e["parser"],
         "source": e["source"], "url": e["url"], "title": e["title"], "reasons": reasons,
     }
 
 
 def list_events(store: Store, catalog: Catalog, limit: int = 300) -> list[dict]:
-    rows = store.rows("SELECT e.*, EXISTS(SELECT 1 FROM triggers t WHERE t.event_id=e.id) has_tr FROM company_events e"
+    rows = store.rows("SELECT e.*, EXISTS(SELECT 1 FROM triggers t WHERE t.event_id=e.id AND t.status='active') has_tr FROM company_events e"
                       " WHERE e.parent_id IS NULL OR e.status<>'validated' OR e.is_valid=0"
                       " ORDER BY e.updated_at DESC, e.rowid DESC LIMIT ?", (limit,))
     return [event_view(store, catalog, e, bool(e["has_tr"])) for e in rows]
@@ -60,7 +61,7 @@ def list_records(store: Store, catalog: Catalog, limit: int = 300) -> list[dict]
     out = []
     for e in evs:
         trs = store.rows("SELECT * FROM triggers WHERE event_id=? ORDER BY rank IS NULL, rank, rowid", (e["id"],))
-        kind = "retraction" if all(t["status"] == "retracted" for t in trs) else "signal"
+        kind = "retraction" if all(t["status"] in {"retracted","blocked","expired","superseded"} for t in trs) else "signal"
         out.append(build_record(store, catalog, e, trs, kind))
     return out
 
@@ -77,7 +78,15 @@ def funnel(store: Store) -> dict:
     valid = store.status_counts("company_events WHERE status='validated'", "is_valid")
     tr = store.status_counts("triggers")
     kinds = store.status_counts("triggers WHERE status='active'", "kind")
+    risks = [t for t,s in Catalog().specs.items() if s.polarity == "risk"]
+    risk_flow = store.rows(
+        "SELECT COUNT(*) extracted, COUNT(CASE WHEN mapping_status='mapped' OR status IN ('mapped','validated') THEN 1 END) mapped,"
+        " COUNT(CASE WHEN is_valid=1 THEN 1 END) validated FROM company_events WHERE event_type IN ("
+        + ",".join("?" for _ in risks) + ")", tuple(risks))[0]
+    risk_flow["active_triggers"] = kinds.get("risk",0)
     return {
+        "negative_events":risk_flow["extracted"], "risk_funnel":risk_flow, "identified_companies":store.rows("SELECT count(DISTINCT inn) n FROM company_events WHERE status IN ('mapped','validated')")[0]["n"],
+        "recommendations":store.rows("SELECT count(*) n FROM recommendations")[0]["n"],
         "raw_news": raw, "company_events": ce,
         "validated": {"valid": valid.get("1", 0), "invalid": valid.get("0", 0)},
         "triggers": tr, "trigger_kinds": kinds,

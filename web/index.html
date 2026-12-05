@@ -391,6 +391,22 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
     </aside>
   </div>
 
+  <section class="panel diag" aria-labelledby="recHead">
+    <div class="panel-h"><h2 id="recHead">Рекомендации по компаниям</h2><small id="recCount"></small></div>
+    <div class="diag-body"><label>ИНН компании <input id="companyQuery" inputmode="numeric" maxlength="12"></label>
+      <button id="findCompany" type="button">Открыть досье</button>
+      <label>Тип <select id="recKind">
+        <option value="product">Продукты</option>
+        <option value="risk">Риски</option>
+        <option value="" selected>Все</option>
+      </select></label>
+      <div id="companyFacts" aria-live="polite"></div><div id="companyRecs"></div>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="lawsHead">
+    <div class="panel-h"><h2 id="lawsHead">Законопроекты Госдумы</h2></div>
+    <div class="diag-body"><ul id="lawsList"><li>Загрузка данных СОЗД…</li></ul></div>
+  </section>
   <section class="panel diag" id="diag" aria-label="Почему нет сигнала">
     <div class="panel-h"><h2>Почему нет сигнала</h2><small>от общей цифры до конкретной новости: нажмите на число</small></div>
     <form class="diag-filters" id="diagFilters" onsubmit="return false">
@@ -551,6 +567,9 @@ function renderStages() {
   $("#stageList").innerHTML = STAGE_ROWS.map(([h, t, labels]) => `<div class="h">${esc(h)}</div>` +
     Object.entries(labels).map(([k, l]) => `<div><i class="sw" style="background:${k === "not_found" || k === "retracted" ? "var(--risk)" : "var(--sales)"}"></i><span>${esc(l)}</span><b>${fmt((f[t] || {})[k] || 0)}</b></div>`).join("")
     + (t === "company_events" ? `<div><i class="sw" style="background:var(--ink-3)"></i><span>validated · is_valid = да / нет</span><b>${fmt(v.valid)} / ${fmt(v.invalid)}</b></div>` : "")).join("")
+    + `<div class="h">Путь риск-событий</div>` + [["extracted","Извлечено"],["mapped","Привязано к ИНН"],
+      ["validated","Подтверждено"],["active_triggers","Действующих риск-триггеров"]].map(([key,label]) =>
+        `<div><span>${label}</span><b>${fmt(f.risk_funnel?.[key] || 0)}</b></div>`).join("")
     + `<div class="h">парсер</div>` + Object.entries(f.parsers || {}).map(([k, n]) => `<div><i class="sw" style="background:var(--ink-3)"></i><span>${esc({ llm: "LLM", rules: "правила", structured: "структурные источники" }[k] || k)}</span><b>${fmt(n)}</b></div>`).join("");
 }
 
@@ -597,10 +616,76 @@ const renderAll = () => { renderFeed(); renderTiles(); renderChart(); renderLog(
 
 async function loadStats() { try { stats = await (await fetch("/api/stats")).json(); if (!stats.error) renderTiles(); } catch {} }
 
+function evidenceLink(url, label) {
+  return /^https?:\/\//i.test(url || "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
+}
+let currentInn = "";
+async function loadLegislation() {
+  const panel = $("#lawsList");
+  try {
+    const response = await fetch("/api/legislation?limit=8");
+    if (!response.ok) throw new Error();
+    const rows = await response.json();
+    panel.innerHTML = rows.map(b => `<li>${evidenceLink(b.url,b.ref + " · " + b.title)}<br>
+      <small>${esc(b.published_at)} · ${esc(b.stage)}${b.business_relevant ? " · связь с бизнесом" : ""}</small></li>`).join("")
+      || "<li>Карточки появятся после опроса СОЗД.</li>";
+  } catch {
+    panel.textContent = "Список законопроектов недоступен.";
+  }
+}
+async function loadRecommendations() {
+  const requestInn = currentInn;
+  const kind = $("#recKind").value;
+  const query = new URLSearchParams({limit:30,inn:requestInn,kind});
+  const response = await fetch("/api/recommendations?" + query);
+  if (!response.ok) return;
+  const rows = await response.json();
+  if (currentInn !== requestInn || $("#recKind").value !== kind) return;
+  $("#recCount").textContent = "Показано " + rows.length + " · всего в базе " + (stats.funnel?.recommendations ?? "—");
+  const container = $("#companyRecs");
+  const opened = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.id));
+  container.innerHTML = rows.map(r => `<details data-id="${esc(r.id)}" ${opened.has(r.id) ? "open" : ""}><summary>${esc(r.trigger)} · ИНН ${esc(r.inn)} · приоритет ${esc(String(r.priority))}</summary>
+    <p>${esc(r.hypothesis)}. ${esc(r.question)}</p>
+    <p>Разбор · ${esc(r.analysis === "llm" ? r.analysis_provider || "LLM" : "правила")}</p>
+    ${r.risk_context.map(x => `<p>${esc(x.trigger)}</p>`).join("")}
+    <ol>${r.evidence.map(e => `<li>${esc(e.event_date)} · ${evidenceLink(e.url,e.source)} · ${esc(({fact:"факт",plan:"план"})[e.assertion] || e.assertion || "")} ${e.amount != null ? " · " + fmt(e.amount) + " ₽" : ""}<br>${esc(e.quote)}<br><small>Базовый вес ${esc(e.base_weight)} · достоверность ${esc(e.confidence_score)} · значимость ${esc(e.relevance_score?.toFixed(2))} · свежесть ${esc(e.freshness_score?.toFixed(2))}</small></li>`).join("")}</ol>
+    </details>`).join("") || "<p>По выбранным условиям рекомендаций пока нет.</p>";
+}
+$("#recKind").onchange = () => loadRecommendations().catch(() => {});
+$("#findCompany").onclick = async () => {
+  const inn = $("#companyQuery").value.trim();
+  if (inn && !/^(?:\d{10}|\d{12})$/.test(inn)) {
+    $("#companyFacts").textContent = "Укажите 10 или 12 цифр ИНН"; return;
+  }
+  currentInn = inn;
+  $("#companyFacts").textContent = "";
+  if (inn) {
+    const data = await (await fetch("/api/company/" + inn)).json();
+    if (inn !== currentInn) return;
+    $("#companyFacts").textContent = data.company ? data.company.name + " · подтверждённых событий " +
+      data.facts.length + " · публикаций в архиве для проверки " + data.publications_to_check.length : "Компания не найдена";
+    for (const h of data.hypotheses || []) {
+      $("#companyFacts").insertAdjacentHTML("beforeend", `<p>Гипотеза · ${esc(h.hypothesis)} Оснований: ${h.event_ids.length}</p>`);
+    }
+    if (data.company && data.publications_to_check.length) {
+      $("#companyFacts").insertAdjacentHTML("beforeend", `<details><summary>Посмотреть публикации</summary><ul>${data.publications_to_check.map(p =>
+        `<li>${esc((p.published_at || "").slice(0,10))} · ${evidenceLink(p.url,p.title)}</li>`).join("")}</ul></details>`);
+    }
+  }
+  await loadRecommendations();
+};
+async function refreshFeed() {
+  const [recs,evs] = await Promise.all(["/api/records","/api/events"].map(async url => (await fetch(url)).json()));
+  if (Array.isArray(recs)) records = recs;
+  if (Array.isArray(evs)) evs.forEach(e => events.set(e.id,e));
+  await loadStats(); renderAll(); await loadRecommendations();
+}
 async function boot() {
   const [recs, evs] = await Promise.all([fetch("/api/records").then((r) => r.json()), fetch("/api/events").then((r) => r.json())]);
   records = Array.isArray(recs) ? recs : []; (Array.isArray(evs) ? evs : []).reverse().forEach((e, i) => events.set(e.id, { ...e, _t: i }));
-  await loadStats(); renderAll(); movePill(); loadDiag(); setInterval(loadDiag, 30000);
+  await loadStats(); renderAll(); movePill(); loadDiag(); loadRecommendations();
+  loadLegislation();
+  setInterval(() => {refreshFeed().catch(() => {}); loadDiag(); loadLegislation();}, 30000);
   const es = new EventSource("/api/stream");
   es.onopen = () => { $("#live").classList.add("on"); $("#liveTxt").textContent = "поток подключён"; };
   es.onerror = () => { $("#live").classList.remove("on"); $("#liveTxt").textContent = "переподключение…"; };

@@ -25,7 +25,7 @@ from engine.sources.rss import parse_rss  # noqa: E402
 from engine.store import Store  # noqa: E402
 from engine.sources.zakupki import ZakupkiContractsSource, parse_contract_card, parse_contracts_rss  # noqa: E402
 from engine import registry  # noqa: E402
-from engine.textutil import find_org_names, region_mentioned  # noqa: E402
+from engine.textutil import norm_company, find_org_names, region_mentioned  # noqa: E402
 
 
 class ReplayHttp:
@@ -114,7 +114,7 @@ class FnsClientTest(Base):
         self.assertEqual(pretty_name('ООО "ПЕКАРНЯ "НАДЕЖДА"'), 'ООО «ПЕКАРНЯ "НАДЕЖДА"»')
         self.assertEqual(status_from_text("Находится в стадии ликвидации"), "liquidating")
         self.assertEqual(status_from_text("Процесс реорганизации"), "reorganizing")
-        self.assertEqual(status_from_text(""), "active")
+        self.assertEqual(status_from_text(""), "unknown")
         self.assertTrue(region_mentioned("Тульская область", "завод в Тульской области"))
         self.assertFalse(region_mentioned("Московская область", "торги на Московской бирже"))
         self.assertFalse(region_mentioned("Г.Москва", "офис в Москве"))
@@ -228,7 +228,8 @@ class ZakupkiTest(Base):
 
     def test_source_to_signal(self):
         # поставщик в реестре МСП (условно) → победа в аукционе даёт сигнал «банковская гарантия»
-        self.store.upsert_companies([{"inn": "7719555477", "name": "ООО «ТЕСТ»", "norm_name": "тест",
+        company = parse_contract_card(self.card.decode())["supplier"]
+        self.store.upsert_companies([{"inn": "7719555477", "name": company, "norm_name": norm_company(company),
                                       "msp_category": "малое", "okved": "80.20", "is_msp": 1}])
         http = lambda url, **kw: self.rss if "rss.html" in url else self.card  # noqa: E731
         src = ZakupkiContractsSource(http=http, cafile=None, per_poll=1)

@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import yaml
 import logging
 import os
+import signal
 import sys
 import threading
 import time
@@ -31,6 +33,7 @@ from .scheduler import ORDER, STAGES, Scheduler, default_jobs
 from .server import serve
 from .sources import DemoSource, build_sources
 from .sources.fns import FnsClient
+from .sources.company_news import CompanyNewsSource
 from .stages import Context, load_settings
 from .store import Store
 
@@ -44,12 +47,19 @@ log = logging.getLogger("engine")
 def make_context(db: Path, sources=None, broker: Broker | None = None, console: bool = True,
                  online: bool = True, llm: bool | str = True) -> Context:
     settings = load_settings()
-    settings["notify"]["jsonl_path"] = str(ROOT / settings["notify"]["jsonl_path"])
+    settings["notify"]["jsonl_path"] = os.environ.get("PSB_JSONL_PATH") or str(ROOT / settings["notify"]["jsonl_path"])
     store = Store(db)
     store.migrate_legacy()
     ctx = Context(store=store, sources=sources or [], online=FnsClient(store) if online else None,
                   llm=_llm(llm), settings=settings,
                   notifiers=default_notifiers(settings, broker, console))
+    rank_provider = os.getenv("RANK_LLM_PROVIDER")
+    if llm and llm != "none" and rank_provider:
+        if rank_provider == "auto":
+            ctx.rank_llm = ctx.llm if getattr(ctx.llm,"provider",None) == "gigachat" else llm_mod.GigaChatClient.from_env() or ctx.llm
+        else:
+            ctx.rank_llm = ctx.llm if rank_provider == getattr(ctx.llm, "provider", None) else _llm(rank_provider)
+        ctx.settings["llm"]["rank_explanations"] = ctx.rank_llm is not None
     if broker:
         def on_event(event_id: str) -> None:
             rows = store.rows("SELECT * FROM company_events WHERE id=?", (event_id,))
@@ -60,7 +70,7 @@ def make_context(db: Path, sources=None, broker: Broker | None = None, console: 
         log.info("парсер новостей: %s, модель %s; структурные источники — без LLM; при сбое — правила",
                  ctx.llm.provider, ctx.llm.model)
     else:
-        log.info("парсер новостей: правила config/events.json (LLM не выбрана: --llm, LLM_BASE_URL или GIGACHAT_AUTH_KEY)")
+        log.info("парсер новостей: правила config/events.yaml (LLM не выбрана: --llm, LLM_BASE_URL или GIGACHAT_AUTH_KEY)")
     return ctx
 
 
@@ -69,7 +79,7 @@ def _llm(choice: bool | str):
     if choice is False:
         return None
     try:
-        return llm_mod.from_env(None if choice is True else choice)
+        return llm_mod.from_env(os.getenv("LLM_PROVIDER",load_settings()["llm"]["provider"]) if choice is True else choice)
     except ValueError as exc:
         print(f"Ошибка настройки LLM: {exc}", file=sys.stderr)
         sys.exit(2)
@@ -160,9 +170,10 @@ def main(argv: list[str] | None = None) -> None:
         q.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
         q.add_argument("--interval", type=float, default=None, help="секунд между опросами")
         q.add_argument("--no-browser", action="store_true")
-    p.add_argument("--sources", default=None, help="через запятую; по умолчанию — enabled из config/sources.json")
+    p.add_argument("--sources", default=None, help="через запятую; по умолчанию — enabled из config/sources.yaml")
 
     p = sub.add_parser("init")
+    p.add_argument("--complete-snapshot", action="store_true", help="сверить принадлежность к МСП по полному снимку ФНС")
     p.add_argument("--registry", type=Path, required=True, help="CSV или XML/ZIP открытых данных ФНС")
     p.add_argument("--reset", action="store_true")
 
@@ -179,6 +190,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--interval", type=float, default=None)
 
     sub.add_parser("stats")
+    p = sub.add_parser("company",help="Досье по ИНН и поиск публикаций в архиве")
+    p.add_argument("inn")
+    p.add_argument("--refresh",action="store_true",help="Получить свежие ленты перед поиском")
 
     p = sub.add_parser("ingest")
     p.add_argument("--title", required=True)
@@ -192,10 +206,10 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
     db = args.db or (REPLAY_DB if args.cmd == "replay" else DEFAULT_DB)
     names = args.sources.split(",") if getattr(args, "sources", None) else None
-    cfg_interval = float(json.loads((ROOT / "config" / "sources.json").read_text(encoding="utf-8"))["poll_interval_sec"])
+    cfg_interval = float(yaml.safe_load((ROOT / "config" / "sources.yaml").read_text(encoding="utf-8"))["poll_interval_sec"])
     online = not args.offline
     use_llm = False if args.no_llm else (args.llm or True)
-    if args.cmd in ("live", "serve", "replay", "watch", "run", "init", "ingest", "stage"):
+    if args.cmd in ("live", "replay", "watch", "run", "init", "ingest", "stage") or (args.cmd == "company" and args.refresh):
         _lock = InstanceLock(db)  # noqa: F841 — держим до выхода процесса
         _lock.acquire()
 
@@ -203,12 +217,28 @@ def main(argv: list[str] | None = None) -> None:
         if args.reset:
             wipe(db)
         t0 = time.time()
-        n = registry.load(Store(db), args.registry,
+        n = registry.load(Store(db), args.registry, complete_snapshot=args.complete_snapshot,
                           progress=lambda k: print(f"  {k:,} записей, {time.time() - t0:.0f} с", flush=True)
                           if k % 500_000 < 20_000 else None)
         print(f"Реестр МСП загружен: {n:,} записей за {time.time() - t0:.0f} с → {db}")
         return
 
+    if args.cmd == "company":
+        from .intelligence import dossier
+        if not args.refresh:
+            store = Store(db)
+            try:
+                print(json.dumps(dossier(store,args.inn),ensure_ascii=False,indent=2))
+            finally:
+                store.close()
+            return
+        ctx = make_context(db,online=online,llm=use_llm)
+        if online and not ctx.store.company(args.inn):
+            ctx.online.company(args.inn)
+        ctx.sources = [CompanyNewsSource(inn=args.inn)]
+        Scheduler(ctx).run_cycle()
+        print(json.dumps(dossier(ctx.store,args.inn),ensure_ascii=False,indent=2))
+        return
     if args.cmd == "stats":
         print_stats(Store(db), limit=20)
         return
@@ -248,10 +278,14 @@ def main(argv: list[str] | None = None) -> None:
         ctx = make_context(db, build_sources(names), online=online, llm=use_llm)
         interval = args.interval or cfg_interval
         print(f"Scheduler без дашборда: сбор каждые {interval:.0f} с, стадии каждые 5 с. Ctrl+C — выход.")
+        stop = threading.Event()
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
         try:
-            Scheduler(ctx, default_jobs(interval)).run_forever(threading.Event())
+            Scheduler(ctx, default_jobs(interval)).run_forever(stop)
         except KeyboardInterrupt:
-            pass
+            stop.set()
+        finally:
+            ctx.store.close()
         return
 
     # live / serve / replay: дашборд + Scheduler в фоне
@@ -263,12 +297,14 @@ def main(argv: list[str] | None = None) -> None:
         ctx = make_context(db, [DemoSource("demo", FIXTURES / "demo_feed.jsonl", batch=2)], broker,
                            online=False, llm=use_llm)
         interval = args.interval or 4.0
+        ctx.sources[0].interval = interval
     else:
         if args.cmd == "live" and args.reset:
             reset_runtime(db)
         ctx = make_context(db, build_sources(names) if args.cmd == "live" else [], broker, online=online, llm=use_llm)
         interval = args.interval or cfg_interval
     sched = Scheduler(ctx, default_jobs(interval))
+    sched.queue_only = args.cmd == "serve"
     httpd = serve(sched, broker, args.host, args.port)
     url = f"http://{args.host}:{args.port}/"
     print(f"Дашборд: {url}  БД: {db}")

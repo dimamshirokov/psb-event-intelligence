@@ -159,17 +159,17 @@ class MapperValidatorTest(StageBase):
         self.assertIn("прекращена", ev["validation_reason"])
 
     def test_contradiction_retracts_triggers(self):
-        self.add("ООО «ЭкоПак» подписало контракт о поставках упаковки", source="rbc")
+        self.add("ООО «ЭкоПак» подписало контракт № 125 о поставках упаковки", source="rbc")
         self.run_all()
         self.assertEqual([r["record_type"] for r in self.out], ["signal"])
-        self.add("ООО «ЭкоПак» опровергло сообщения о подписании контракта", source="ria")
+        self.add("ООО «ЭкоПак» опровергло сообщения о подписании контракта № 125", source="ria")
         self.run_all()
         self.assertEqual([r["record_type"] for r in self.out], ["signal", "retraction"])
         self.assertEqual({t["status"] for t in self.status("triggers")}, {"retracted"})
 
     def test_duplicate_from_second_source(self):
         self.add(ECOPACK, source="rbc")
-        self.add("ЭкоПак: ООО «ЭкоПак» открыло новый цех в Твери", source="ria")
+        self.add(ECOPACK, source="ria")
         self.run_all()
         evs = self.status("company_events")
         self.assertEqual(sorted(e["is_valid"] for e in evs), [0, 1])
@@ -194,15 +194,15 @@ class RulesRankerTest(StageBase):
         self.assertEqual((t["event_type"], t["rule_source"], t["kind"]), ("BRANCH_OPENING", "rules.yaml", "product"))
         self.assertTrue(t["inn"] and t["event_date"] and t["explanation"])
 
-    def test_risk_blocks_products(self):
+    def test_risk_and_products_coexist(self):
         self.add("ФНС заблокировала расчётные счета ООО «ЭкоПак» из-за недоимки", source="fns", source_type="registry")
         self.run_all()
         self.add(ECOPACK, source="egrul", source_type="registry")
         self.run_all()
         kinds = [t["kind"] for t in self.status("triggers")]
-        self.assertEqual(kinds, ["risk"])
+        self.assertCountEqual(kinds, ["risk","product"])
         ev = [e for e in self.status("company_events") if e["event_type"] == "BRANCH_OPENING"][0]
-        self.assertIn("Офферы не выданы", ev["rules_note"])
+        self.assertIn("Проверить риски", ev["rules_note"])
 
     def test_ranker_scores_and_ranks(self):
         self.assertGreater(ranker.score(0.97, 50e6, "2026-12-04", "среднее"),

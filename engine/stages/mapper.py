@@ -10,10 +10,13 @@ mapped — компания найдена в реестре МСП; not_found �
 """
 from __future__ import annotations
 
+from copy import copy
 import json
 import logging
+import time
 
 from ..extract import source_text
+from ..parallel import prepare
 from ..models import Event, short_hash
 from . import Context
 
@@ -28,40 +31,61 @@ def to_event(row: dict) -> Event:
         inn=row["inn"], company_name=row["company_name"], amount=row["amount"], ref=row["ref"],
         okved_targets=json.loads(targets) if isinstance(targets, str) else (targets or []),
         negated=bool(row["negated"]), hedged=bool(row["hedged"]), quote=row["quote"] or "", id=row["id"],
+        role=row["role"], attributes=json.loads(row.get("attributes") or "{}"),
     )
 
 
 def run(ctx: Context, limit: int = 500) -> int:
     resolver = ctx.resolver()
     rows = ctx.store.rows(
-        "SELECT ce.*, r.text raw_text FROM company_events ce LEFT JOIN raw_news r ON r.id = ce.raw_id"
-        " WHERE ce.status='pending' ORDER BY ce.created_at, ce.rowid LIMIT ?", (limit,))
-    for row in rows:
+        "SELECT ce.*, r.text raw_text,r.meta raw_meta FROM company_events ce LEFT JOIN raw_news r ON r.id = ce.raw_id"
+        " WHERE ce.status='pending' OR (ce.mapping_status='error' AND ce.retry_at<=?)"
+        " ORDER BY ce.created_at, ce.rowid LIMIT ?", (time.time(),limit))
+    if not rows:
+        return 0
+    resolver.names  # подготовить общий неизменяемый индекс имён перед запуском задач
+
+    def lookup(row):
         try:
             ev = to_event(row)
+            if row["parser"] == "structured" and not ev.inn:
+                ev.inn = json.loads(row["raw_meta"] or "{}").get("inn")
             text = source_text(row["title"] or "", row["raw_text"] or "")
-            found = resolver.resolve(ev, text, ctx.catalog.polarity(ev.type))
+            if row["parser"] in {"local", "llm", "gigachat"} and row["event_type"] != "INDUSTRY_SUPPORT":
+                text = row["quote"] or text
+            return copy(resolver).resolve(ev, text, ctx.catalog.polarity(ev.type))
+        finally:
+            ctx.store.close_reader()
+
+    for row, found in zip(rows, prepare(rows, lookup, ctx.settings["pipeline"]["workers"])):
+        try:
+            if isinstance(found, Exception):
+                raise found
             if len(found) == 1 and found[0].status in ("unresolved", "not_msp"):
                 e = found[0]
-                ctx.store.update("company_events", row["id"], status="not_found",
-                                 inn=e.inn if e.status == "not_msp" else row["inn"],
+                attempts = (row["map_attempts"] or 0) + 1
+                delay = min(ctx.settings["scheduler"]["retry_max_seconds"], 30 * 2 ** min(attempts, 8))
+                ctx.store.update("company_events", row["id"], status="not_found", map_attempts=attempts,
+                                 retry_at=time.time()+delay if e.reason_code == "lookup_failed" else None,
+                                 mapping_status={"company_ambiguous":"ambiguous", "lookup_failed":"error"}.get(e.reason_code, "not_found"),
+                                 inn=e.inn if e.status == "not_msp" else None,
                                  reason_code=e.reason_code or "company_unknown", map_reason="; ".join(e.reasons))
                 ctx.count("mapped_not_msp" if e.status == "not_msp" else "mapped_not_found")
             elif len(found) == 1:
                 e = found[0]
-                ctx.store.update("company_events", row["id"], status="mapped", inn=e.inn, reason_code="mapped",
+                ctx.store.update("company_events", row["id"], status="mapped", mapping_status="mapped", inn=e.inn, reason_code="mapped",
                                  company_name=row["company_name"] or (e.company or {}).get("name"),
                                  map_reason="; ".join(e.reasons))
                 ctx.count("mapped")
             else:  # отраслевое событие → компании реестра по ОКВЭД
-                child_base = {k: v for k, v in row.items() if k not in ("raw_text", "id", "created_at", "updated_at")}
+                child_base = {k: v for k, v in row.items() if k not in ("raw_text", "raw_meta", "id", "created_at", "updated_at")}
                 for e in found:
                     ctx.store.insert("company_events", {
                         **child_base, "id": "ce_" + short_hash(row["id"], e.inn), "parent_id": row["id"],
-                        "inn": e.inn, "company_name": (e.company or {}).get("name"), "status": "mapped",
+                        "inn": e.inn, "company_name": (e.company or {}).get("name"), "status": "mapped", "mapping_status": "mapped",
                         "reason_code": "mapped",
                         "map_reason": "; ".join(e.reasons)})
-                ctx.store.update("company_events", row["id"], status="mapped", inn=None, reason_code="industry_group",
+                ctx.store.update("company_events", row["id"], status="mapped", mapping_status="mapped", inn=None, reason_code="industry_group",
                                  map_reason=f"Отраслевое событие разложено на {len(found)} компаний реестра МСП")
                 ctx.count("mapped", len(found))
             if ctx.on_event:
@@ -69,6 +93,6 @@ def run(ctx: Context, limit: int = 500) -> int:
         except Exception:
             ctx.count("mapper_errors")
             log.exception("маппер: ошибка на %s", row["id"])
-            ctx.store.update("company_events", row["id"], status="not_found", reason_code="mapper_error",
+            ctx.store.update("company_events", row["id"], status="not_found", mapping_status="error", reason_code="mapper_error",
                              map_reason="ошибка маппера")
     return len(rows)

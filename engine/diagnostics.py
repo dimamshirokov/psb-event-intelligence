@@ -39,7 +39,7 @@ EVENT_REASONS = {
     "signal": ("signal", "Стало сигналом", "События с активными триггерами"),
     "queued_mapper": ("mapper", "Ждёт маппера", "События в статусе pending"),
     "company_unknown": ("mapper", "Компания не определена", "Маппер не нашёл компанию события в реестре МСП или ЕГРЮЛ"),
-    "company_ambiguous": ("mapper", "Несколько тёзок", "Найдено несколько действующих компаний с таким названием"),
+    "company_ambiguous": ("mapper", "Неоднозначная компания или роль", "Несколько тёзок, разные стороны или несогласованные идентификаторы"),
     "inn_invalid": ("mapper", "ИНН некорректен", "ИНН из источника не проходит проверку контрольной суммы"),
     "not_msp": ("mapper", "Компания вне МСП", "Компания найдена в ЕГРЮЛ, но не входит в реестр МСП"),
     "lookup_failed": ("mapper", "Сбой внешней проверки", "ЕГРЮЛ / реестр МСП не ответили — это не ответ «не МСП»"),
@@ -57,7 +57,11 @@ EVENT_REASONS = {
     "denied": ("validator", "Опровержение", "Документ опровергает событие"),
     "contradicts_denial": ("validator", "Противоречит опровержению", "Событие уже было опровергнуто раньше"),
     "retracted": ("validator", "Сигнал отозван", "Событие прошло, но позже опровергнуто; триггеры отозваны"),
+    "uncertain": ("validator", "Нужна проверка факта", "Тип утверждения, дата или извлечённая сумма требуют проверки"),
+    "conflict": ("validator", "Конфликт сведений", "Противоречивые данные об одном событии"),
     "validator_error": ("validator", "Ошибка валидатора", "Валидатор завершился исключением"),
+    "expired": ("ranker", "Срок истёк", "Триггер достиг предельного возраста"),
+    "superseded": ("ranker", "Есть новый снимок", "По ИНН опубликованы более свежие сведения ФНС"),
     "queued_rules": ("rules", "Ждёт правил", "Валидные события, ещё не обработанные правилами"),
     "rule_no_match": ("rules", "Правило не подошло", "Валидное событие, но ни одно правило rules.yaml не выполнилось"),
     "offers_blocked": ("rules", "Выдача заблокирована", "Продуктовые предложения заблокированы условием (ликвидация, свежий риск)"),
@@ -77,6 +81,9 @@ EVENT_REASON_SQL = f"""CASE
   WHEN e.status='not_found' THEN CASE WHEN e.reason_code IN ({",".join(repr(k) for k, v in EVENT_REASONS.items() if v[0] == "mapper")})
                                       THEN e.reason_code ELSE 'legacy_unknown' END
   WHEN {_ACTIVE} THEN 'signal'
+  WHEN EXISTS(SELECT 1 FROM triggers t WHERE t.event_id=e.id AND t.status='blocked') THEN 'offers_blocked'
+  WHEN EXISTS(SELECT 1 FROM triggers t WHERE t.event_id=e.id AND t.status='expired') THEN 'expired'
+  WHEN EXISTS(SELECT 1 FROM triggers t WHERE t.event_id=e.id AND t.status='superseded') THEN 'superseded'
   WHEN {_RETRACTED} OR e.reason_code='retracted' THEN 'retracted'
   WHEN e.is_valid=0 THEN CASE WHEN e.reason_code IN ({",".join(repr(k) for k, v in EVENT_REASONS.items() if v[0] == "validator")})
                               THEN e.reason_code ELSE 'legacy_unknown' END
@@ -267,6 +274,9 @@ class Diagnostics:
             "company_name": e["company_name"], "company_type": e["company_type"], "role": e["role"], "inn": e["inn"],
             "company": ({k: c.get(k) for k in ("name", "okved", "region", "msp_category", "status", "is_msp")} if c else None),
             "stage_texts": {"mapper": e["map_reason"], "validator": e["validation_reason"], "rules": e["rules_note"]},
+            "mapping_status":e["mapping_status"], "validation_status":e["validation_status"],
+            "validated_at":e["validated_at"], "assertion":e["assertion"],
+            "contradictory_sources":json.loads(e["contradictory_sources"] or "[]"),
             "related": related, "triggers": triggers,
         }
 

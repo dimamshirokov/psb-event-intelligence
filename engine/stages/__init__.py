@@ -12,8 +12,10 @@
 """
 from __future__ import annotations
 
-import json
+from copy import deepcopy
+from ..config import settings
 import logging
+from threading import Lock
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,7 +27,7 @@ log = logging.getLogger("engine.stages")
 
 
 def load_settings() -> dict:
-    return json.loads((ROOT / "config" / "settings.json").read_text(encoding="utf-8"))
+    return deepcopy(settings())
 
 
 @dataclass
@@ -40,6 +42,8 @@ class Context:
     catalog: Catalog = field(default_factory=Catalog)
     stats: dict = field(default_factory=dict)
 
+    rank_llm: object | None = None
+    _count_lock: object = field(default_factory=Lock, repr=False)
     _resolver: object | None = None
 
     def resolver(self):
@@ -51,4 +55,5 @@ class Context:
         return self._resolver
 
     def count(self, key: str, n: int = 1) -> None:
-        self.stats[key] = self.stats.get(key, 0) + n
+        with self._count_lock:
+            self.stats[key] = self.stats.get(key, 0) + n

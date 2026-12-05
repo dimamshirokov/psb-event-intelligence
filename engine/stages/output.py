@@ -30,11 +30,12 @@ def build_record(store, catalog, ev: dict, triggers: list[dict], record_type: st
             "polarity": catalog.polarity(ev["event_type"]), "title": ev["title"], "description": ev["quote"],
             "quote": ev["quote"], "company_role": ev["role"], "location": ev["location"],
             "parser": ev["parser"], "date": ev["event_date"], "amount": ev["amount"],
+            "assertion":ev.get("assertion"), "validation_status":ev.get("validation_status"),
             "confidence": ev["confidence"], "sources": [{"source": s["source"], "url": s.get("url", "")} for s in sources],
             "reasons": [x for r in reasons for x in r.split("; ") if x],
         },
         "triggers": [{"kind": t["kind"], "name": t["trigger"], "rule_id": t["rule_id"], "why": t["explanation"],
-                      "score": t["score"], "rank": t["rank"]} for t in triggers],
+                      "score": t["score"], "rank": t["rank"], "status": t["status"]} for t in triggers],
     }
 
 
@@ -44,6 +45,9 @@ def emit(ctx: Context, event_id: str, record_type: str = "signal") -> dict | Non
         return None
     triggers = ctx.store.rows("SELECT * FROM triggers WHERE event_id=? ORDER BY rowid", (event_id,))
     rec = build_record(ctx.store, ctx.catalog, ev[0], triggers, record_type)
+    from ..intelligence import recommendations
+    rec["recommendations"] = [r for r in recommendations(ctx.store, rec["inn"])
+                              if any(f["id"] == event_id for f in r["evidence"])]
     ctx.count(f"records_{record_type}")
     for notify in ctx.notifiers:
         try:

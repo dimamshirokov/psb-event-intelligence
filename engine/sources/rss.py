@@ -29,12 +29,17 @@ def parse_rss(raw: bytes, source: str) -> list[Document]:
         # полный текст: <rbc_news:full-text>, <yandex:full-text>; иначе — <description>
         full = next((el.text for el in item if el.tag.endswith("full-text") and el.text), "")
         text = html.unescape(_TAG_RE.sub(" ", full or get("description")))
+        meta = {}
+        origin = next((el for el in item if _local(el.tag) == "source"), None)
+        if origin is not None and origin.get("url"):
+            meta["origin_url"] = origin.get("url")
         try:
             published = parsedate_to_datetime(get("pubDate")).isoformat()
         except (TypeError, ValueError):
             published = now_iso()
+            meta["publication_date_unknown"] = True
         docs.append(Document(source=source, source_type="news", title=html.unescape(get("title")),
-                             text=" ".join(text.split()), url=get("link"), published_at=published))
+                             text=" ".join(text.split()), url=get("link"), published_at=published, meta=meta))
     return docs
 
 

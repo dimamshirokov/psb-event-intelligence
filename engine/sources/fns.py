@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from datetime import datetime
 
@@ -58,8 +59,10 @@ def pretty_name(name: str) -> str:
 
 def status_from_text(text: str | None) -> str:
     t = norm(text or "")
-    if not t or "действующ" in t:
-        return "active"
+    if not t:
+        return "unknown"
+    if re.search(r"деятельность прекращена|прекратил[оа]? деятельность|юридическое лицо ликвидировано|исключен[оа]? из егрюл", t):
+        return "liquidated"
     if "ликвидац" in t or "ликвидир" in t:
         return "liquidating"
     if "банкрот" in t or "несостоятел" in t:
@@ -68,7 +71,7 @@ def status_from_text(text: str | None) -> str:
         return "reorganizing"
     if "исключ" in t:
         return "exclusion_pending"
-    return "active"
+    return "active" if re.search(r"\bдействующ",t) else "unknown"
 
 
 class FnsClient:
@@ -79,9 +82,18 @@ class FnsClient:
         self.limiter = RateLimiter(interval)
         self.calls = 0
         self.errors: list[str] = []
+        self._local = threading.local()
         self.last_code = None  # машинный код последнего find_by_name: mapped | company_unknown | company_ambiguous
 
     # --- транспорт -------------------------------------------------------------
+    @property
+    def last_code(self):
+        return getattr(self._local, "last_code", None)
+
+    @last_code.setter
+    def last_code(self, value):
+        self._local.last_code = value
+
     def _json(self, url: str, data: dict | None = None) -> dict:
         self.calls += 1
         raw = self.http(url, data=data, timeout=40, limiter=self.limiter)
@@ -170,7 +182,7 @@ class FnsClient:
         in_registry = bool(local) and (local.get("origin") or "registry").startswith("registry")
         if row.get("end_date"):
             msp = {"is_active": False}
-        elif in_registry:  # загруженный реестр МСП ФНС — без онлайн-запроса
+        elif in_registry and local["is_msp"]:  # загруженный реестр МСП ФНС — без онлайн-запроса
             msp = {"is_active": True, "category": local["msp_category"], "okved": local["okved"],
                    "employees": local["employees"]}
         else:  # реестр не загружен или компания включена в него после выгрузки — онлайн rmsp
@@ -190,6 +202,8 @@ class FnsClient:
             reg_date = reg_date or pb.get("reg_date")
         company = {
             "inn": inn, "ogrn": row.get("ogrn"), "name": row["name"], "norm_name": norm_company(row["name"]),
+            "legal_name":row.get("full_name") or (local or {}).get("legal_name"),
+            "norm_legal_name":norm_company(row.get("full_name") or (local or {}).get("legal_name") or "") or None,
             "okved": okved, "region": region,
             "msp_category": msp.get("category") if msp.get("is_active") else None,
             "reg_date": reg_date, "employees": msp.get("employees"), "status": status, "founder_inn": None,

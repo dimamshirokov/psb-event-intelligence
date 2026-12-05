@@ -35,7 +35,7 @@ class FnsStatusSource(Source):
             return []
         cursor = state.get("cursor", 0) % len(watch)
         batch = (watch[cursor:] + watch[:cursor])[: self.per_poll]
-        state["cursor"] = cursor + len(batch)
+        state["cursor"] = cursor
         docs = []
         for c in batch:
             try:
@@ -44,6 +44,9 @@ class FnsStatusSource(Source):
                 state["last_error"] = f"{type(exc).__name__}: {exc}"[:200]
                 break  # капча/недоступность — не долбим сервис дальше в этом проходе
             status = "liquidated" if card.get("liquidated") else status_from_text(card.get("status_text"))
+            state["cursor"] += 1
+            if status == "unknown":
+                continue
             prev = known.get(c["inn"])
             known[c["inn"]] = status
             if status == prev or status not in STATUS_EVENT:

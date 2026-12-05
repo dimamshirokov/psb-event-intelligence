@@ -4,11 +4,11 @@
 * структурные источники (реестры, суды, ФССП, закупки, вакансии) уже несут тип
   события в ``meta.event_type`` — коннектор знает, что означает запись;
 * текстовые источники (новости, ручной ввод) разбираются правилами из
-  ``config/events.json``: шаблоны событий, опровержений и неуверенных формулировок.
+  ``config/events.yaml``: шаблоны событий, опровержений и неуверенных формулировок.
 """
 from __future__ import annotations
 
-import json
+import yaml
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +16,7 @@ from pathlib import Path
 from .models import Document, Event
 from .textutil import find_amount, norm
 
-CONFIG = Path(__file__).resolve().parent.parent / "config" / "events.json"
+CONFIG = Path(__file__).resolve().parent.parent / "config" / "events.yaml"
 
 
 @dataclass
@@ -33,7 +33,7 @@ class EventSpec:
 
 class Catalog:
     def __init__(self, path: Path = CONFIG) -> None:
-        cfg = json.loads(path.read_text(encoding="utf-8"))
+        cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
         self.denial = [re.compile(p) for p in cfg["denial_patterns"]]
         self.hedge = [re.compile(p) for p in cfg["hedge_patterns"]]
         self.specs: dict[str, EventSpec] = {}
@@ -94,7 +94,7 @@ class Extractor:
             source_type=doc.source_type,
             title=doc.title,
             description=doc.text or doc.title,
-            date=doc.published_at,
+            date=m.get("event_date") or doc.published_at,
             url=doc.url,
             inn=m.get("inn"),
             company_name=m.get("company"),
@@ -102,7 +102,7 @@ class Extractor:
             ref=m.get("ref"),
             okved_targets=m.get("okved_targets", []),
             negated=bool(m.get("negated")),
-            quote=doc.title,
+            quote=m.get("quote") or doc.title,
         )
 
     # --- текст ------------------------------------------------------------------
@@ -135,9 +135,10 @@ class Extractor:
                     url=doc.url,
                     inn=doc.meta.get("inn"),
                     company_name=doc.meta.get("company"),
-                    amount=find_amount(hit) or find_amount(full),
+                    amount=find_amount(hit),
                     okved_targets=doc.meta.get("okved_targets", []),
-                    negated=any(p.search(scope) for p in self.catalog.denial),
+                    negated=any(p.search(scope) for p in self.catalog.denial
+                                if etype != "CONTRACT_TERMINATION" or p.pattern != "расторг"),
                     hedged=any(p.search(scope) for p in self.catalog.hedge),
                     quote=quote,
                 )

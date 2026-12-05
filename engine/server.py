@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import api
+from .intelligence import recommendations, dossier
 from .diagnostics import Diagnostics, Filters
 from .models import Document
 from .notify import Broker
@@ -97,14 +98,33 @@ def make_handler(sched: Scheduler, broker: Broker):
                 level, item_id = q.get("level", ["event"])[0], (q.get("id") or [""])[0]
                 card = diag.event_card(item_id) if level == "event" else diag.document_card(item_id)
                 return self._json(card) if card else self._json({"error": "not found"}, 404)
+            if url.path == "/api/legislation":
+                rows = store.rows(
+                    "WITH latest AS (SELECT title,url,text stage,published_at,"
+                    " json_extract(meta,'$.ref') ref,json_extract(meta,'$.business_relevant') business_relevant,"
+                    " ROW_NUMBER() OVER (PARTITION BY url ORDER BY published_at DESC,rowid DESC) pos"
+                    " FROM raw_news WHERE source='sozd') SELECT title,url,stage,published_at,ref,business_relevant"
+                    " FROM latest WHERE pos=1 ORDER BY published_at DESC,business_relevant DESC,ref LIMIT ?",
+                    (min(max(limit,1),100),),
+                )
+                return self._json(rows)
+            if url.path == "/api/recommendations":
+                kind = (q.get("kind") or [None])[0]
+                if kind not in {None, "risk", "product"}:
+                    return self._json({"error":"Use product or risk for kind"}, 400)
+                return self._json(recommendations(store,(q.get("inn") or [None])[0],
+                                                  min(300,max(1,limit)),kind=kind))
+            if url.path == "/api/scheduler":
+                return self._json(store.get_state("scheduler"))
             if url.path == "/api/funnel":
                 return self._json(api.funnel(store))
             if url.path == "/api/stats":
                 return self._json(api.stats(store, catalog, dict(ctx.stats)))
             if url.path.startswith("/api/company/"):
                 inn = url.path.rsplit("/", 1)[-1]
+                profile = dossier(store,inn) or {}
                 evs = store.rows("SELECT * FROM company_events WHERE inn=? ORDER BY event_date", (inn,))
-                return self._json({"company": store.company(inn),
+                return self._json({**profile,"company": store.company(inn),
                                    "events": [api.event_view(store, catalog, e) for e in evs],
                                    "triggers": store.rows("SELECT * FROM triggers WHERE inn=?", (inn,))})
             if url.path == "/api/stream":
@@ -125,6 +145,8 @@ def make_handler(sched: Scheduler, broker: Broker):
             doc = Document(source=source, source_type="news", title=title[:300],
                            text=(body.get("text") or "")[:5000], url=(body.get("url") or "")[:500])
             store.add_raw(doc)
+            if getattr(sched, "queue_only", False):
+                return self._json({"raw_id":doc.id,"status":"queued"},202)
             sched.drain()  # ручная новость проходит все стадии сразу
             evs = store.rows("SELECT * FROM company_events WHERE raw_id=?", (doc.id,))
             records = [r for r in api.list_records(store, catalog, 10_000) if r["event"]["id"] in {e["id"] for e in evs}]

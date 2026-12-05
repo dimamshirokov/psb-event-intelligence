@@ -7,9 +7,11 @@ busy_timeout 10 с. Каждый поток читает через своё с�
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 import sqlite3
+from .textutil import norm_company, region_mentioned
 import threading
 import time
 from pathlib import Path
@@ -19,6 +21,7 @@ BUSY_TIMEOUT_MS = 10_000
 _RETRIES = 6
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS companies (
     inn TEXT PRIMARY KEY, name TEXT, norm_name TEXT, okved TEXT, okved_extra TEXT,
     region TEXT, msp_category TEXT, reg_date TEXT, employees INTEGER,
@@ -56,27 +59,65 @@ CREATE TABLE IF NOT EXISTS triggers (
     created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_tr_event ON triggers(event_id);
+CREATE VIEW IF NOT EXISTS recommendations AS
+ SELECT t.inn || ':' || t.kind || ':' || t.trigger id, t.inn, t.kind, t.trigger, MAX(t.score) priority,
+        COUNT(DISTINCT t.event_id) event_count FROM triggers t JOIN company_events e ON e.id=t.event_id
+ WHERE t.status='active' AND t.score IS NOT NULL AND e.is_valid=1 GROUP BY t.inn,t.kind,t.trigger;
+CREATE INDEX IF NOT EXISTS ix_tr_company_product ON triggers(inn,kind,trigger,status);
+CREATE TABLE IF NOT EXISTS recommendation_notes (
+    recommendation_id TEXT PRIMARY KEY, fingerprint TEXT, event_ids TEXT, focus TEXT
+);
 CREATE TABLE IF NOT EXISTS source_state (source TEXT PRIMARY KEY, state TEXT);
+CREATE TABLE IF NOT EXISTS interpretation_queue (
+    inn TEXT PRIMARY KEY, priority REAL, version INTEGER DEFAULT 1, next_at REAL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS queue_rank_interpretation AFTER UPDATE OF score,status ON triggers
+WHEN OLD.score IS NOT NEW.score OR OLD.status IS NOT NEW.status
+BEGIN
+    INSERT INTO interpretation_queue (inn,priority) VALUES (NEW.inn,COALESCE(NEW.score,0))
+    ON CONFLICT(inn) DO UPDATE SET version=version+1, priority=MAX(priority,excluded.priority), next_at=0;
+END;
+CREATE TABLE IF NOT EXISTS company_review_queue (inn TEXT PRIMARY KEY);
+CREATE TRIGGER IF NOT EXISTS queue_changed_company AFTER UPDATE OF is_msp,status ON companies
+WHEN (OLD.is_msp IS NOT NEW.is_msp OR OLD.status IS NOT NEW.status)
+AND (NEW.is_msp=0 OR NEW.status IN ('liquidating','liquidated'))
+AND EXISTS (SELECT 1 FROM triggers WHERE inn=NEW.inn AND kind='product' AND status='active')
+BEGIN
+    INSERT OR IGNORE INTO company_review_queue VALUES (NEW.inn);
+END;
+CREATE TRIGGER IF NOT EXISTS update_active_ranks AFTER UPDATE OF status ON triggers
+WHEN OLD.status IS NOT NEW.status
+BEGIN
+    INSERT OR REPLACE INTO source_state VALUES ('rank_dirty','{"changed":true}');
+END;
 CREATE TABLE IF NOT EXISTS lookup_cache (key TEXT PRIMARY KEY, value TEXT, fetched_at REAL);
 """
 # колонки, добавленные после первой версии схемы: старые БД догоняются ALTER TABLE
 _MIGRATIONS = {
     "companies": {"ogrn": "TEXT", "is_msp": "INTEGER DEFAULT 1", "origin": "TEXT DEFAULT 'registry'",
-                  "checked_at": "TEXT"},
+                  "checked_at": "TEXT", "was_msp":"INTEGER DEFAULT 0", "legal_name":"TEXT", "norm_legal_name":"TEXT"},
     # диагностика «Почему нет сигнала»: машинные коды исхода в момент решения (старые записи — NULL)
+    "triggers": {"base_weight":"REAL", "source_weight":"REAL", "relevance_score":"REAL",
+                 "freshness_score":"REAL", "confidence_score":"REAL", "scored_on":"TEXT"},
+    "recommendation_notes": {"provider": "TEXT"},
     "raw_news": {"parser_used": "TEXT", "outcome_code": "TEXT", "llm_error": "TEXT"},
-    "company_events": {"reason_code": "TEXT", "reason_detail": "TEXT", "related_event_id": "TEXT"},
+    "company_events": {"reason_code": "TEXT", "reason_detail": "TEXT", "related_event_id": "TEXT",
+                       "assertion": "TEXT", "attributes": "TEXT", "mapping_status":"TEXT",
+                       "validation_status":"TEXT", "validated_at":"TEXT", "extraction_confidence":"REAL",
+                       "retry_at":"REAL", "map_attempts":"INTEGER DEFAULT 0", "contradictory_sources":"TEXT", "origin_key":"TEXT", "enrichment":"TEXT"},
 }
 
 COMPANY_FIELDS = (
     "inn", "name", "norm_name", "okved", "okved_extra", "region",
     "msp_category", "reg_date", "employees", "status", "founder_inn",
-    "ogrn", "is_msp", "origin", "checked_at",
+    "ogrn", "is_msp", "origin", "checked_at", "legal_name", "norm_legal_name",
 )
 
 
 def _connect(path: str) -> sqlite3.Connection:
     conn = sqlite3.connect(path, timeout=BUSY_TIMEOUT_MS / 1000, check_same_thread=False)
+    conn.create_function("region_in_scope",2,lambda region,scope: region_mentioned(region or "",scope),deterministic=True)
+    conn.create_function("normalize_name",1,norm_company,deterministic=True)
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
     return conn
@@ -125,16 +166,50 @@ class Store:
                 log.warning("SQLite не перешла в режим WAL (%s), возможны блокировки", mode)
             self.db.execute("PRAGMA synchronous=NORMAL")
             _retry(lambda: self.db.executescript(SCHEMA))
+            self.db.execute("BEGIN IMMEDIATE")
             for table, cols in _MIGRATIONS.items():
                 have = {r["name"] for r in self.db.execute(f"PRAGMA table_info({table})")}
                 for col, typ in cols.items():
                     if col not in have:
                         self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            if self.db.execute("INSERT OR IGNORE INTO schema_migrations VALUES ('tax_review_label')").rowcount:
+                self.db.execute("UPDATE triggers SET trigger='Риск: проверить сведения ФНС' WHERE rule_id='R-TAX'"
+                                " AND trigger='Риск: возможные трудности с погашением кредита'")
+            if self.db.execute("INSERT OR IGNORE INTO schema_migrations VALUES ('review_old_products')").rowcount:
+                self.db.execute("INSERT OR IGNORE INTO company_review_queue SELECT DISTINCT t.inn FROM triggers t "
+                                "JOIN companies c ON c.inn=t.inn WHERE t.status='active' AND t.kind='product' "
+                                "AND (c.is_msp=0 OR c.status IN ('liquidating','liquidated'))")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_companies_ogrn ON companies(ogrn) WHERE ogrn IS NOT NULL")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_companies_legal ON companies(norm_legal_name) WHERE norm_legal_name IS NOT NULL")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_raw ON company_events(raw_id)")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_reason ON company_events(reason_code)")
             self.db.commit()
 
+    def close_reader(self):
+        conn = getattr(self._local, "conn", None)
+        if conn:
+            with self.lock:
+                self._readers.remove(conn)
+            conn.close()
+            self._local.conn = None
+
+    @contextmanager
+    def transaction(self):
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            self._local.atomic = True
+            try:
+                yield
+                self.db.commit()
+            except BaseException:
+                self.db.rollback()
+                raise
+            finally:
+                self._local.atomic = False
+
     def _reader(self) -> sqlite3.Connection:
+        if getattr(self._local, "atomic", False):
+            return self.db
         conn = getattr(self._local, "conn", None)
         if conn is None:
             conn = _connect(self.path)
@@ -158,6 +233,9 @@ class Store:
 
     def _write(self, fn):
         """Запись под замком через соединение-писатель, с откатом при ошибке и повтором при блокировке."""
+        if getattr(self._local, "atomic", False):
+            return fn(self.db)
+
         def go():
             with self.lock:
                 try:
@@ -173,29 +251,41 @@ class Store:
         return self._write(lambda db: db.execute(sql, args).rowcount)
 
     # --- компании --------------------------------------------------------------
-    def upsert_companies(self, rows: list[dict]) -> int:
-        sql = (
-            f"INSERT OR REPLACE INTO companies ({','.join(COMPANY_FIELDS)}) "
-            f"VALUES ({','.join('?' * len(COMPANY_FIELDS))})"
-        )
+    def upsert_companies(self, rows: list[dict], *, registry_snapshot: bool = False) -> int:
+        updates = {f: f"excluded.{f}" for f in COMPANY_FIELDS if f != "inn"}
+        if registry_snapshot:
+            # Статус ЮЛ принадлежит ЕГРЮЛ. Снимок МСП пополняет карточку без потери этого поля.
+            updates = {f: f"COALESCE(excluded.{f},companies.{f})" for f in updates}
+            updates["status"] = "CASE WHEN companies.status IS NULL OR companies.status='active' THEN excluded.status ELSE companies.status END"
+            updates["origin"] = "CASE WHEN companies.origin IN ('fns_online','registry+egrul') THEN 'registry+egrul' ELSE excluded.origin END"
+        updates["was_msp"] = "MAX(COALESCE(companies.was_msp,0),COALESCE(companies.is_msp,0),excluded.is_msp)"
+        sql = (f"INSERT INTO companies ({','.join(COMPANY_FIELDS)}) VALUES ({','.join('?'*len(COMPANY_FIELDS))}) "
+               + "ON CONFLICT(inn) DO UPDATE SET " + ",".join(f"{key}={value}" for key,value in updates.items()))
         defaults = {"is_msp": 1, "origin": "registry", "status": "active"}
         data = [tuple(r.get(f) if r.get(f) is not None else defaults.get(f) for f in COMPANY_FIELDS) for r in rows]
         self._write(lambda db: db.executemany(sql, data))
         return len(rows)
+
+    def requeue_registry_matches(self):
+        return self._x("UPDATE company_events SET status='pending', mapping_status='pending',retry_at=NULL "
+                       "WHERE status='not_found' AND reason_code IN ('company_ambiguous','company_unknown','not_msp') "
+                       "AND (EXISTS (SELECT 1 FROM companies c WHERE c.norm_name=normalize_name(company_events.company_name) "
+                       "OR c.norm_legal_name=normalize_name(company_events.company_name)) OR EXISTS (SELECT 1 FROM raw_news r "
+                       "JOIN companies c ON c.inn=json_extract(r.meta,'$.inn') WHERE r.id=company_events.raw_id AND c.is_msp=1))")
 
     def company(self, inn: str) -> dict | None:
         rows = self._q("SELECT * FROM companies WHERE inn=?", (inn,))
         return dict(rows[0]) if rows else None
 
     def companies_by_norm(self, norm_name: str) -> list[dict]:
-        return [dict(r) for r in self._q("SELECT * FROM companies WHERE norm_name=?", (norm_name,))]
+        return [dict(r) for r in self._q("SELECT * FROM companies WHERE norm_name=? OR norm_legal_name=?", (norm_name,norm_name))]
 
     def all_company_names(self, registry_only: bool = False) -> list[tuple[str, str]]:
         where = " WHERE COALESCE(origin,'registry') LIKE 'registry%'" if registry_only else ""
         return [(r["norm_name"], r["inn"]) for r in self._q(f"SELECT norm_name, inn FROM companies{where}")]
 
     def companies_by_okved(self, prefixes: list[str], registry_only: bool = True,
-                           limit: int | None = None) -> tuple[list[dict], int]:
+                           limit: int | None = None, regions=None) -> tuple[list[dict], int]:
         """(компании, всего найдено) загруженного реестра МСП с ОКВЭД из списка.
 
         Компании, найденные онлайн по отдельным новостям, — случайная выборка, раскладывать на
@@ -204,6 +294,9 @@ class Store:
         extra = " AND is_msp=1 AND COALESCE(origin,'registry') LIKE 'registry%'" if registry_only else ""
         where = " OR ".join("(okved >= ? AND okved < ?)" for _ in prefixes)
         args: list = [x for p in prefixes for x in (p, p + "~")]
+        if regions:
+            extra += " AND (" + " OR ".join("region_in_scope(region, ?)" for _ in regions) + ")"
+            args.extend(regions)
         total = self._q(f"SELECT COUNT(*) c FROM companies WHERE ({where}){extra}", tuple(args))[0]["c"]
         order = (" ORDER BY CASE msp_category WHEN 'среднее' THEN 0 WHEN 'малое' THEN 1 ELSE 2 END,"
                  " COALESCE(employees,0) DESC")
@@ -231,22 +324,11 @@ class Store:
         return self._q("SELECT COUNT(*) c FROM companies WHERE COALESCE(origin,'registry') LIKE 'registry%'")[0]["c"]
 
     # --- массовая загрузка реестра ---------------------------------------------------
-    def bulk_begin(self) -> None:
-        def go(db):
-            db.execute("PRAGMA synchronous=OFF")
-            db.execute("DROP INDEX IF EXISTS ix_companies_norm")
-            db.execute("DROP INDEX IF EXISTS ix_companies_okved")
-        self._write(go)
-
-    def bulk_end(self) -> None:
-        def go(db):
-            db.executescript(SCHEMA)  # пересоздаёт индексы
-            db.execute("PRAGMA synchronous=NORMAL")
-        self._write(go)
-
     def reset_runtime(self) -> None:
         """Очистить накопленные документы, события, поток и кэши, сохранив загруженный реестр МСП."""
         def go(db):
+            db.execute("DELETE FROM recommendation_notes")
+            db.execute("DELETE FROM interpretation_queue")
             for t in ("raw_news", "company_events", "triggers", "source_state", "lookup_cache"):
                 db.execute(f"DELETE FROM {t}")
             db.execute("DELETE FROM companies WHERE COALESCE(origin,'registry') NOT LIKE 'registry%'")
@@ -294,6 +376,8 @@ class Store:
         """Пересчитать все стадии по уже собранным документам: raw_news → new, события и триггеры удалить.
         Реестр, кэш ЕГРЮЛ/LLM и состояние коннекторов сохраняются."""
         def go(db):
+            db.execute("DELETE FROM recommendation_notes")
+            db.execute("DELETE FROM interpretation_queue")
             db.execute("DELETE FROM triggers")
             db.execute("DELETE FROM company_events")
             return db.execute("UPDATE raw_news SET status='new', n_events=NULL, note=NULL, outcome_code=NULL,"
@@ -301,21 +385,21 @@ class Store:
         return self._write(go)
 
     def migrate_legacy(self) -> int:
-        """Однократно перенести документы прежней схемы (documents) в raw_news(status=new) и удалить
-        старые таблицы documents/events/records: события и триггеры пересчитают новые стадии."""
+        """Перенести исходные документы один раз и сохранить оригинальные таблицы."""
         have = {r["name"] for r in self._q("SELECT name FROM sqlite_master WHERE type='table'")}
         if "documents" not in have:
             return 0
 
         def go(db):
+            if not db.execute("INSERT OR IGNORE INTO schema_migrations VALUES ('legacy_documents')").rowcount:
+                return 0
             n = db.execute("INSERT OR IGNORE INTO raw_news (id, source, source_type, url, title, text, published_at,"
                            " meta, status, fetched_at) SELECT id, source, source_type, url, title, text, published_at,"
                            " meta, 'new', ingested_at FROM documents").rowcount
-            for t in ("documents", "events", "records"):
-                db.execute(f"DROP TABLE IF EXISTS {t}")
+            # Старая история остаётся доступной. INSERT OR IGNORE делает перенос повторяемым.
             return n
         n = self._write(go)
-        log.info("миграция: %d документов прежней схемы перенесены в raw_news(new), старые таблицы удалены", n)
+        log.info("миграция: %d документов прежней схемы перенесены в raw_news(new), история сохранена", n)
         return n
 
     # --- «сырые новости» --------------------------------------------------------------

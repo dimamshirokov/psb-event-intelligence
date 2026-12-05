@@ -1,0 +1,39 @@
+services:
+  engine:
+    build: .
+    command: ["watch"]
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      RANK_LLM_PROVIDER: ${RANK_LLM_PROVIDER:-}
+      GIGACHAT_CLIENT_ID: ${GIGACHAT_CLIENT_ID:-}
+      GIGACHAT_CLIENT_SECRET: ${GIGACHAT_CLIENT_SECRET:-}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat-2}
+      LLM_BASE_URL: ${DOCKER_LLM_BASE_URL:-${LLM_BASE_URL:-}}
+      LLM_MODEL: ${LLM_MODEL:-}
+      PSB_WEBHOOK_URL: ${PSB_WEBHOOK_URL:-}
+    volumes:
+      - state:/state
+      - notifications:/app/output
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sqlite3,json,time; s=sqlite3.connect('file:/state/engine.db?mode=ro',uri=True); assert time.time()-json.loads(s.execute(\"select state from source_state where source='scheduler'\").fetchone()[0])['heartbeat']<1800"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+  ui:
+    build: .
+    command: ["--no-llm", "serve", "--host", "0.0.0.0", "--port", "8000", "--no-browser"]
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["state:/state"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/scheduler',timeout=4).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  state:
+  notifications:

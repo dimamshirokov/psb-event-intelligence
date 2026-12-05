@@ -1,0 +1,13 @@
+*
+!requirements.txt
+!engine
+!engine/**
+!config
+!config/**
+!web
+!web/**
+!data
+data/*
+!data/certs
+!data/certs/**
+**/__pycache__

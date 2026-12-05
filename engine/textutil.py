@@ -111,3 +111,7 @@ def fmt_rub(value: float | None) -> str:
         if value >= mult:
             return f"{value / mult:.1f}".rstrip("0").rstrip(".") + f" {unit} ₽"
     return f"{value:.0f} ₽"
+
+
+def program_regions(text: str) -> list[str]:
+    return re.findall(r"\b(?:[а-я-]+(?:ск|цк)[а-я]*\s+(?:кра[йяе]|област[ьи])|республик[аеиуы]\s+[а-я-]+)\b", norm(text))
