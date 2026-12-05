@@ -842,6 +842,9 @@ const RADAR_TOPICS = {production:"Производство", food_service:"Об�
 const OPPORTUNITY_STATES = {eligible_for_contact:"Повод для контакта", needs_clarification:"Уточнить потребность", blocked:"Недоступно", closed:"Потребность закрыта"};
 const CHECK_LABELS = {entity:"Компания и МСП", fact:"Факт", contradiction:"Противоречия", product_need:"Потребность"};
 const CHECK_STATES = {pass:"Подтверждено", fail:"Проверка не пройдена", unknown:"Нужны сведения"};
+const CROSS_LABELS = {role:"Роль участника", source_independence:"Независимость источника", timing:"Актуальность", materiality:"Существенность", okved_context:"ОКВЭД и контекст", contract_signed:"Подписание контракта", payment_terms:"Аванс и оплата", entity:"Юрлицо и МСП", fact:"Факт"};
+const CORPUS_STATES = {insufficient_data:"Недостаточно сопоставимой истории", small_sample:"Малая выборка", new_topic:"Новая тема", accelerating:"Доля растёт с ускорением", growing_slowing:"Доля растёт, ускорение снижается", declining:"Доля снижается", flat:"Без изменений"};
+const SERIES_STATES = {insufficient_history:"мало истории", no_change:"без изменения", change_detected:"изменение распределения", unavailable:"библиотека не установлена"};
 const TASK_STATES = {pending:"Ожидает", retry:"Повторная проверка", exhausted:"Лимит попыток", closed:"Закрыта"};
 async function loadRadar() {
   try {
@@ -853,13 +856,19 @@ async function loadRadar() {
     $("#radarRows").innerHTML = rows.map(row => `<details class="activity-details"><summary>${esc(row.actor || "Компания уточняется")} · ${esc(RADAR_TOPICS[row.scenario])} · ${esc(RADAR_STATES[row.state])}</summary>
       <p>${esc(OPPORTUNITY_STATES[row.opportunity])} · ${esc(row.next_action)}</p>
       <p>${row.inn ? `ИНН ${esc(row.inn)}` : "Уточнить ИНН"}${row.project_ref ? ` · ${esc(row.project_ref)}` : ""}</p>
-      <ul>${Object.entries(row.checks).map(([key, check]) => `<li>${esc(CHECK_LABELS[key])} · ${esc(CHECK_STATES[check.state])} · ${esc(check.reason)}</li>`).join("")}</ul>
+      <ul>${Object.entries(row.checks).filter(([key]) => key !== "cross").map(([key, check]) => `<li>${esc(CHECK_LABELS[key])} · ${esc(CHECK_STATES[check.state])} · ${esc(check.reason)}</li>`).join("")}</ul>
+      ${row.checks.cross && row.checks.cross.checks ? `<details><summary>Перекрёстные проверки · сценарий ${esc(row.checks.cross.scenario_version)}</summary>
+        <ul>${Object.entries(row.checks.cross.checks).map(([key, check]) => `<li>${esc(CROSS_LABELS[key] || key)} · ${esc(CHECK_STATES[check.state])} · ${esc(check.reason)}</li>`).join("")}</ul>
+        ${row.checks.cross.missing_predicates.length ? `<p>Не хватает: ${esc(row.checks.cross.missing_predicates.map(key => CROSS_LABELS[key] || key).join(", "))}</p>` : ""}
+        <p>Условия продукта: ${esc(row.checks.cross.product_conditions.join("; "))}</p></details>` : ""}
       <ul>${row.evidence.map(item => `<li>${evidenceLink(item.origin, "Источник")} · ${esc(item.stage === "planned" ? "план" : item.stage === "cancelled" ? "отмена" : "наблюдение")} · ${esc(item.quote)}</li>`).join("")}</ul>
       ${row.verification.map(task => `<p>${esc(TASK_STATES[task.state])} · попыток ${fmt(task.attempts)}${task.next_at && task.state === "retry" ? ` · после ${esc(new Date(task.next_at * 1000).toLocaleString("ru"))}` : ""}</p>`).join("")}</details>`).join("");
     const latency = data.llm_latency_ms_24h;
     $("#radarMeta").innerHTML = `<p>${data.queue.map(item => `${esc(TASK_STATES[item.state])} ${fmt(item.n)}`).join(" · ") || "Очередь пуста"}</p>
       <p>${latency.n ? `LLM за 24 часа · успешных замеров ${fmt(latency.n)} · p50 ${fmt(latency.p50)} мс · p95 ${fmt(latency.p95)} мс` : "За 24 часа нет успешных замеров LLM"}${Number.isFinite(data.tavily.requests) ? ` · Tavily ${fmt(data.tavily.requests)} запросов за день` : ""}</p>
       ${data.trends.length ? data.trends.slice(0, 12).map(row => `<p>${esc(RADAR_TOPICS[row.topic.split(":")[0]])} · ${esc(row.region)} · ${row.payload.state === "exploratory" ? `${fmt(row.payload.recent_count)} / ${fmt(row.payload.recent_observations)} за 7 дней · ${fmt(row.payload.prior_count)} / ${fmt(row.payload.prior_observations)} за предыдущие 28 дней` : "Недостаточно сопоставимой истории"}</p>`).join("") : "<p>Недостаточно сопоставимой истории</p>"}`;
+    if (data.corpus_topics && data.corpus_topics.length) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Темы корпуса до сопоставления с ИНН · ${esc(data.corpus_topics[0].as_of)}</summary>${data.corpus_topics.map(row => `<p>${esc(row.label)} · ${esc(CORPUS_STATES[row.status] || row.status)} · ${row.windows.map((w, i) => `${fmt(row.topic_docs[i])} / ${fmt(row.total_docs[i])} (${esc(w.start)}–${esc(w.end)})`).join(" · ")}${row.growth !== null ? ` · рост доли ×${fmt(row.growth)}` : ""}${row.acceleration !== null ? ` · ускорение ${fmt(row.acceleration)}` : ""}</p>`).join("")}<p>Лемматизация: ${esc(data.corpus_topics[0].lemmatizer)} · пороги — эвристики до валидации</p></details>`);
+    if (data.series && data.series.length) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Ряды наблюдаемых предприятий</summary>${data.series.map(row => `<p>ИНН ${esc(row.inn)} · ${esc(row.metric)} · точек ${fmt(row.points)} · ADWIN: ${esc(SERIES_STATES[row.adwin.status] || row.adwin.status)} · baseline: ${esc(SERIES_STATES[row.baseline.status] || row.baseline.status)}</p>`).join("")}<p>Изменение распределения ряда не доказывает расширение или риск</p></details>`);
     if (data.calendar) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Предпросмотр календаря</summary>${data.calendar.map(row => `<p>${esc(row.recorded_date || "Дата уточняется")} · ${esc(RADAR_TOPICS[row.scenario])} · ${esc(row.next_action)} · ${evidenceLink(row.origin,"Документ")}</p>`).join("") || "Нет подтверждённых проектов"}</details>`);
     if (data.domino) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Предпросмотр связей заказчика и поставщиков</summary>${data.domino.map(row => `<p>${esc(row.customer_inn)} → ${esc(row.supplier_inn)} · ${evidenceLink(row.origin,row.project_ref)}</p>`).join("") || "Нет подтверждённых связей"}</details>`);
   } catch {
