@@ -144,6 +144,9 @@ def make_handler(sched: Scheduler, broker: Broker):
             if url.path == "/api/hypotheses":
                 return self._json(intelligence_dashboard(store, min(200, max(1, limit)),
                     p1_preview=ctx.settings.get("event_intelligence", {}).get("p1_preview", False)))
+            if url.path == "/api/sources":
+                from .source_registry import registry
+                return self._json(registry(store))
             if url.path == "/api/funnel":
                 return self._json(api.funnel(store))
             if url.path == "/api/activity":

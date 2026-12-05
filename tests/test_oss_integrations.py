@@ -181,3 +181,21 @@ class RssArticleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SourceRegistryTest(unittest.TestCase):
+    def test_registry_reports_mode_state_and_na_yield(self):
+        from engine.source_registry import registry
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp) / "r.db")
+            store.set_state("poll:mb35", {"status": "live_verified", "last_success": 1.0})
+            store.set_state("mb35", {"listing_urls": ["https://mb35.ru/novosti/a/"],
+                                     "newsworker": {"strategy": "dated", "patterns": ["dt:date:date_2"], "drift_count": 0}})
+            rows = {r["name"]: r for r in registry(store)}
+            store.db.close()
+        self.assertEqual(rows["mb35"]["status"], "live_verified")
+        self.assertEqual(rows["mb35"]["cursor"]["listing_strategy"], "dated")
+        self.assertEqual(rows["mb35"]["region"], "Вологодская область")
+        self.assertIsNone(rows["mb35"]["yield_per_100_docs"])  # нет документов — N/A, не 0 %
+        self.assertEqual(rows["fns_debt"]["source_kind"], "structured")

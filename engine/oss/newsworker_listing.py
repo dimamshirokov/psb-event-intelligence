@@ -14,7 +14,16 @@ from __future__ import annotations
 import time
 from urllib.parse import urljoin, urlsplit
 
+import warnings
+
 try:  # необязательная зависимость
+    with warnings.catch_warnings():  # requests/urllib3 предупреждает об отсутствии SOCKS — прокси не используются
+        warnings.simplefilter("ignore")
+        import urllib3.contrib.socks  # noqa: F401
+except ImportError:
+    pass
+
+try:
     from newsworker.extractor import FeedExtractor
     from newsworker.finder import FeedsFinder
     from newsworker.undated import extract_undated_listing
