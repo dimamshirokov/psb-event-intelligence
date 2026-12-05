@@ -199,3 +199,18 @@ class SourceRegistryTest(unittest.TestCase):
         self.assertEqual(rows["mb35"]["region"], "Вологодская область")
         self.assertIsNone(rows["mb35"]["yield_per_100_docs"])  # нет документов — N/A, не 0 %
         self.assertEqual(rows["fns_debt"]["source_kind"], "structured")
+
+
+class SharedLimiterTest(unittest.TestCase):
+    def test_models_behind_one_key_share_one_concurrency_gate(self):
+        from engine.llm import provider_from_config
+
+        env = {"A_URL": "https://ai.example/v1", "A_MODEL": "qwen", "B_MODEL": "deepseek", "KEY": "k1", "KEY2": "k2"}
+        qwen = provider_from_config("qwen", {"base_url_env": "A_URL", "model_env": "A_MODEL", "api_key_env": "KEY",
+                                             "max_concurrency": 1}, env)
+        deepseek = provider_from_config("deepseek", {"base_url_env": "A_URL", "model_env": "B_MODEL", "api_key_env": "KEY",
+                                                     "max_concurrency": 1}, env)
+        other = provider_from_config("deepseek", {"base_url_env": "A_URL", "model_env": "B_MODEL", "api_key_env": "KEY2",
+                                                  "max_concurrency": 1}, env)
+        self.assertIs(qwen._gate, deepseek._gate)
+        self.assertIsNot(qwen._gate, other._gate)

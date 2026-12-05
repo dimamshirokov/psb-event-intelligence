@@ -77,7 +77,9 @@ llm:
   # (значения выдают организаторы; в репозитории их нет). Не настроенный провайдер пропускается.
   providers:
     qwen: {kind: openai, base_url_env: QWEN_BASE_URL, model_env: QWEN_MODEL, api_key_env: QWEN_API_KEY,
-           timeout: 60, max_concurrency: 2, json_mode: true}
+           timeout: 60, max_concurrency: 1, json_mode: true}
+    # Ключ МАИ допускает один одновременный запрос на обе модели: при общем адресе и ключе Qwen и DeepSeek
+    # делят одно ограничение (engine/llm.py, provider_from_config).
     deepseek: {kind: openai, base_url_env: DEEPSEEK_BASE_URL, model_env: DEEPSEEK_MODEL,
                api_key_env: DEEPSEEK_API_KEY, timeout: 90, max_concurrency: 1, json_mode: true}
     gigachat: {kind: gigachat}

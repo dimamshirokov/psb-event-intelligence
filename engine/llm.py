@@ -419,7 +419,8 @@ def provider_from_config(name: str, cfg: dict, env=os.environ):
         return None
     key = env.get(cfg.get("api_key_env", ""), "").strip()
     workers = cfg.get("max_concurrency", 1)
-    ident = (name, base.rstrip("/"), hashlib.sha256(key.encode()).digest())
+    # Ограничение одновременных запросов общее для одного адреса и ключа: у МАИ лимит ключа делят Qwen и DeepSeek.
+    ident = (base.rstrip("/"), hashlib.sha256(key.encode()).digest())
     with _GATES_LOCK:
         if ident not in _GATES:
             _GATES[ident] = _RequestGate(workers)
