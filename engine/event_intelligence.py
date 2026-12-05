@@ -338,5 +338,9 @@ def dashboard(store, limit=50, p1_preview=False):
                         "AND as_of=(SELECT MAX(as_of) FROM trend_snapshots WHERE topic LIKE 'corpus:%') ORDER BY topic")
     result["corpus_topics"] = [load_json(row["payload"], {}) | {"as_of": row["as_of"]} for row in corpus]
     if p1_preview:
-        result.update(calendar=project_calendar(store, limit), domino=domino_links(store, limit))
+        from . import p1  # реальные контракты ЕИС/TenderGuru: этапы с основанием дат и рёбра заказчик → поставщик
+        edges = p1.domino_edges(store)
+        result.update(calendar=project_calendar(store, limit), domino=domino_links(store, limit),
+                      contract_calendar=p1.project_calendar(store, limit), domino_edges=edges[-limit:],
+                      domino_increment=p1.domino_increment(store, edges))
     return result
