@@ -333,3 +333,22 @@ class EquipmentFinancingTest(unittest.TestCase):
                  "интерьеров, закупки современного оборудования")
         self.assertTrue(_EQUIPMENT_FINANCING.search(norm(quote)))
         self.assertFalse(_EQUIPMENT_FINANCING.search(norm("Компания закупит новое оборудование для цеха")))
+
+
+class DiscoveryGuardTest(Base):
+    def test_activity_from_name_alone_does_not_identify(self):
+        """Регрессия: «Русагро» в тексте дала сельхоз-ОКВЭД и выбрала малого тёзку крупного холдинга."""
+        from engine.discovery import CompanyDiscovery
+        rows = [dict(TWINS[0], inn="3622000643", name="ООО «РУСАГРО»", region="Воронежская область"),
+                dict(TWINS[1], inn="7707083893", name="ООО «РУСАГРО»", region="Г.Москва")]
+        fns = FakeFns(rows, {"3622000643": {"is_active": True, "okved": "01.11"},
+                             "7707083893": {"is_active": False, "okved": "70.10"}})
+        text = "Суд не удовлетворил жалобы основателя «Русагро» на решение об изъятии акций компаний."
+        r = CompanyDiscovery(self.store, fns).discover("Русагро", text)
+        self.assertEqual((r["status"], r["inn"]), ("ambiguous", None))
+
+    def test_group_of_companies_stays_ambiguous(self):
+        from engine.discovery import CompanyDiscovery
+        r = CompanyDiscovery(self.store, FakeFns(TWINS, PROFILES)).discover(
+            "Дрэгонфлай", "Группа компаний «Дрэгонфлай» из Екатеринбурга открыла швейный цех.")
+        self.assertEqual(r["status"], "ambiguous")

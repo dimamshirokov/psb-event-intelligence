@@ -747,8 +747,24 @@ $("#findCompany").onclick = async () => {
         `<li>${esc((p.published_at || "").slice(0,10))} · ${evidenceLink(p.url,p.title)}</li>`).join("")}</ul></details>`);
     }
   }
+  if (inn) loadDecision(inn).catch(() => {});
   await loadRecommendations();
 };
+const ACTION_RU = { priority_contact: "приоритетная отработка", recommend_product: "рекомендовать продукт",
+  clarify_need: "уточнить потребность", defer_recommendation: "не формировать активное предложение",
+  request_additional_information: "запросить дополнительные сведения", manual_risk_review: "проверка специалистом",
+  monitor_company: "наблюдение", no_action: "низкий приоритет" };
+async function loadDecision(inn) {
+  const rows = await (await fetch("/api/decisions?" + new URLSearchParams({inn}))).json();
+  if (inn !== currentInn || !Array.isArray(rows) || !rows.length) return;
+  const d = rows[0], line = (x, label) => `<li>${esc(x.trigger)} · ${label} ${esc(String(x.score))} · ${esc(ACTION_RU[x.action] || x.action)}${x.conflict ? " — " + esc(x.conflict) : ""}<br>
+    <small>${Object.entries(x.components || {}).map(([k, v]) => esc(k) + " " + esc(String(v))).join(" · ")}${x.materiality_note ? " · " + esc(x.materiality_note) : ""}</small></li>`;
+  $("#companyFacts").insertAdjacentHTML("beforeend", `<details open><summary>Следующий шаг · приоритет ${esc(String(d.priority_score))}</summary>
+    <p><b>${esc(d.next_best_action)}</b></p><p><small>Отрасль: ${esc(d.industry)} · ОКВЭД ${esc(d.okved || "—")} · версия конфигурации ${esc(d.config_version)}</small></p>
+    ${d.products.length ? `<p>Продукты (Product Score)</p><ul>${d.products.map(x => line(x, "балл")).join("")}</ul>` : ""}
+    ${d.risks.length ? `<p>Риски (Risk Score)</p><ul>${d.risks.map(x => line(x, "балл")).join("")}</ul>` : ""}
+    <p><small>Оценки объясняют приоритет, это не вероятность продажи и не кредитный рейтинг; решение остаётся за сотрудником банка.</small></p></details>`);
+}
 const ACTIVITY_COLUMNS = [
   ["documents","Документы"],["unique_events","События"],["found_inns","ИНН"],["msp_companies","Компании МСП"],
   ["verified_events","Подтверждено"],["rejected_rows","Отклонено"],["no_rule","Без правила"],

@@ -157,7 +157,11 @@ class CompanyDiscovery:
         except Exception as exc:
             return {"status": "not_found", "inn": None, "reason": f"ЕГРЮЛ недоступен ({type(exc).__name__})",
                     "evidence": {"error": "lookup_failed"}, "alternatives": [], "retry": True}
-        codes = self.activity_codes(local)
+        # деятельность — из контекста без самого названия: «Русагро» не означает сельхоз-ОКВЭД тёзки
+        bare = local
+        for alias in (name, *aliases):
+            bare = re.sub(re.escape(alias), " ", bare, flags=re.IGNORECASE)
+        codes = self.activity_codes(bare)
         text = local
         scored = []
         for row in cands:
@@ -175,18 +179,23 @@ class CompanyDiscovery:
         evidence = {"brand": name, "role": role, "activity_okved": codes, "candidates": len(scored),
                     "local_regions": [r[1] for r in local_regions],
                     "web_search": "unavailable", "elapsed_ms": round((time.monotonic() - started) * 1000, 1)}
-        scored.sort(key=lambda c: -len(c["features"]))
+        scored.sort(key=lambda c: (-("регион" in " ".join(c["features"])), -len(c["features"])))
+        holding = re.search(rf"(?:групп\w* компаний|\bгк\b|холдинг\w*)[^.]{{0,40}}{re.escape(norm(name))}|"
+                            rf"{re.escape(norm(name))}[^.]{{0,20}}(?:холдинг|групп)", norm(bare + " " + local))
+        located = lambda c: any(f.startswith("регион") for f in c["features"])  # noqa: E731
         if not scored:
             result = {"status": "not_found", "inn": None, "alternatives": [],
                       "reason": f"«{name}»: действующих юрлиц с таким названием в ЕГРЮЛ нет"}
-        elif len(scored) == 1 or (scored[0]["features"] and len(scored[0]["features"]) > len(scored[1]["features"])):
+        elif holding:
+            result = {"status": "ambiguous", "inn": None, "alternatives": scored,
+                      "reason": f"«{name}» — группа компаний: несколько юрлиц, конкретное по публикации не определить"}
+        elif located(scored[0]) and (len(scored) == 1 or not located(scored[1])
+                                     or len(scored[0]["features"]) > len(scored[1]["features"])):
+            # регион из публикации обязателен: деятельность одна не различает тысячи тёзок
             best = scored[0]
-            if best["features"] or len(scored) == 1:
-                why = "; ".join(best["features"]) or "единственное действующее юрлицо с этим названием"
-                result = {"status": "mapped", "inn": best["inn"], "alternatives": scored[1:],
-                          "reason": f"Company Discovery: «{name}» → {best['name']} (ИНН {best['inn']}): {why}"}
-            else:
-                result = None
+            result = {"status": "mapped", "inn": best["inn"], "alternatives": scored[1:],
+                      "reason": f"Company Discovery: «{name}» → {best['name']} (ИНН {best['inn']}): "
+                                + "; ".join(best["features"])}
         else:
             result = None
         if result is None:

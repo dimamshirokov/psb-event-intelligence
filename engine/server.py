@@ -134,6 +134,10 @@ def make_handler(sched: Scheduler, broker: Broker):
                     return self._json({"error":"Use product or risk for kind"}, 400)
                 return self._json(recommendations(store,(q.get("inn") or [None])[0],
                                                   min(300,max(1,limit)),kind=kind))
+            if url.path == "/api/decisions":
+                from .scoring import decisions
+                inn = (q.get("inn") or [None])[0]
+                return self._json(decisions(store, inn, limit=min(300, max(1, limit))))
             if url.path == "/api/scheduler":
                 return self._json(store.get_state("scheduler"))
             if url.path == "/api/funnel":

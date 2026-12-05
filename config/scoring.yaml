@@ -1,0 +1,67 @@
+# Отраслевой скоринг, существенность, независимые оценки и решения (ТЗ, разделы 17–29).
+# Все коэффициенты — экспертные значения прототипа, а не нормативы ПСБ. Меняются здесь; версия
+# конфигурации (хэш файла) возвращается вместе с каждой оценкой, пересчёт воспроизводим.
+
+# Иерархическая классификация отраслей по основному ОКВЭД (первое совпадение префикса).
+industries:
+  retail: {label: Розничная торговля, okved: ["47"]}
+  wholesale: {label: Оптовая торговля, okved: ["46", "45"]}
+  ecommerce: {label: Электронная коммерция, okved: ["47.91"]}
+  horeca: {label: Общепит и гостиницы, okved: ["55", "56"]}
+  construction: {label: Строительство, okved: ["41", "42", "43"]}
+  manufacturing: {label: Производство, okved: ["10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+                                               "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31",
+                                               "32", "33"]}
+  it: {label: IT и телеком, okved: ["58.2", "61", "62", "63"]}
+  logistics: {label: Транспорт и логистика, okved: ["49", "50", "51", "52", "53"]}
+  agriculture: {label: Сельское хозяйство, okved: ["01", "02", "03"]}
+  real_estate: {label: Недвижимость, okved: ["68"]}
+  services: {label: Профессиональные и бытовые услуги, okved: ["69", "70", "71", "72", "73", "74", "77", "78",
+                                                                "79", "80", "81", "82", "85", "86", "95", "96"]}
+  other: {label: Другие отрасли, okved: []}
+
+# Отраслевой коэффициент Product Score: правило (rule_id) → отрасль → множитель (по умолчанию 1.0).
+# Не создаёт рекомендацию сам по себе: применяется только к уже сработавшему YAML-правилу.
+industry_weights:
+  P-BRANCH-ACQ: {retail: 1.15, horeca: 1.15, services: 1.0, manufacturing: 0.7, it: 0.6, construction: 0.7}
+  P-BRANCH-CREDIT: {retail: 1.05, horeca: 1.05, manufacturing: 1.1, it: 0.85, logistics: 1.0}
+  P-EQUIPMENT-LEASE: {manufacturing: 1.15, agriculture: 1.1, construction: 1.05, it: 0.8, retail: 0.85}
+  P-EQUIPMENT-CREDIT: {manufacturing: 1.1, agriculture: 1.05}
+  P-FLEET-LEASE: {logistics: 1.2, construction: 1.05, retail: 0.9, it: 0.7}
+  P-TENDER-GUARANTEE: {construction: 1.15, manufacturing: 1.0, services: 0.95}
+  P-TENDER-CREDIT: {construction: 1.15}
+  P-HIRING-SALARY: {it: 1.1, retail: 1.05, horeca: 1.05, services: 1.0}
+  P-FEA: {wholesale: 1.15, manufacturing: 1.05, agriculture: 1.05, it: 0.8}
+
+# Базовая релевантность продукта и тяжесть риска (0..1).
+product_base: {default: 0.7, P-TENDER-GUARANTEE: 0.85, P-CONTRACT-CREDIT: 0.85, P-EQUIPMENT-LEASE: 0.8,
+               P-FLEET-LEASE: 0.8, P-BRANCH-CREDIT: 0.75, P-INDUSTRY-CREDIT: 0.65}
+risk_base: {default: 0.7, R-BANKRUPTCY: 0.95, R-LIQUIDATION: 0.95, R-FSSP: 0.8, R-TAX: 0.75, R-COURT: 0.65,
+            R-CAPITAL: 0.6}
+# Роль компании в рисковом событии: истец в судебном деле — не финансовый риск должника.
+risk_role_factor: {R-COURT: {subject: 0.3}}
+# Критические риски: высокая значимость независимо от суммы.
+critical_risks: [R-BANKRUPTCY, R-LIQUIDATION]
+
+# Существенность: сумма события относительно оценки годовой выручки. Достоверной выручки в данных нет,
+# поэтому используется резервная база — середина законодательного диапазона выручки категории МСП
+# (ПП РФ № 265: микро до 120 млн, малое до 800 млн, среднее до 2 млрд ₽). Это косвенная оценка.
+materiality:
+  revenue_proxy_rub: {микро: 60000000, малое: 460000000, среднее: 1400000000}
+  full_ratio: {product: 0.10, risk: 0.01}  # доля выручки, при которой событие считается полностью существенным
+  floor: 0.5         # минимальная существенность известной суммы
+  unknown: 0.6       # сумма или категория неизвестны: не ноль, а резервное значение с отметкой
+
+freshness_half_life_days: 90
+
+# Пороги действий (ТЗ 27). Не фильтр выдачи: подтверждённая рекомендация с низким баллом не скрывается.
+thresholds:
+  product: [[85, priority_contact], [70, recommend_product], [40, clarify_need], [0, defer_recommendation]]
+  risk: [[85, manual_risk_review], [70, request_additional_information], [40, monitor_company], [0, no_action]]
+min_confidence: 0.6
+
+# Матрица конфликта продаж и рисков (ТЗ 29): risk_score компании ≥ порога меняет действие по продукту.
+conflict:
+  review_threshold: 70        # высокий риск → дополнительная проверка перед продажей
+  credit_products: [P-BRANCH-CREDIT, P-CONTRACT-CREDIT, P-EQUIPMENT-CREDIT, P-TENDER-CREDIT, P-INDUSTRY-CREDIT,
+                    P-EQUIPMENT-LEASE, P-FLEET-LEASE, P-TENDER-GUARANTEE]
