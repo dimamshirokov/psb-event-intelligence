@@ -399,7 +399,7 @@ python3 -m venv .venv
 - Тематический корпус слабых сигналов (`engine/weak_signals.py`) и ряды предприятий с River ADWIN (`engine/oss/drift.py`) описаны в `docs/weak-signals.md`.
 - Перекрёстные проверки гипотез настраиваются в `config/scenarios.yaml`.
 - Календарь контрактов и связи «заказчик → поставщик» (`engine/p1.py`) включаются флагом `event_intelligence.p1_preview`.
-- Административный API (`/api/admin/overview`, `/api/sources`) работает только с `PSB_ADMIN_TOKEN` в заголовке `X-PSB-Admin-Token`.
+- Административный API (`/api/admin/overview`, `/api/sources`) требует `PSB_ADMIN_TOKEN` в заголовке `X-PSB-Admin-Token`. На своём компьютере АРМ входит сам: токены берутся из окружения, если сервер запущен на 127.0.0.1 (`docs/ui-api.md`, «Локальный автовход»). Выключение: `PSB_LOCAL_AUTOLOGIN=0`.
 - Замеры: `benchmarks/oss_compare.py`. Выборка для ручной разметки: `benchmarks/holdout.py`. Историческая проверка: `benchmarks/backtest.py`. Результаты в `docs/benchmark.md`.
 - BERTrend — эксперимент в отдельном окружении `.venv-bertrend` (`experiments/bertrend_shadow.py`), на рекомендации не влияет.
 

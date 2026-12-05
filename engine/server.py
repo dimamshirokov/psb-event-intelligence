@@ -49,6 +49,9 @@ def make_handler(sched: Scheduler, broker: Broker):
 
         def _send(self, code: int, body: bytes, ctype: str = "application/json; charset=utf-8") -> None:
             self.send_response(code)
+            for cookie in getattr(self, "_set_cookies", ()):
+                self.send_header("Set-Cookie", cookie)
+            self._set_cookies = ()
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
@@ -70,9 +73,18 @@ def make_handler(sched: Scheduler, broker: Broker):
             finally:
                 store.close_reader()
 
+        def _local(self) -> bool:
+            from . import local_auth
+
+            return local_auth.enabled(self.server.server_address[0], self.client_address[0], self.headers.get("Host"))
+
         def _safe(self, fn):
             """Ошибка БД или обработчика → JSON 503/500 вместо трассировки и обрыва соединения."""
             try:
+                if self._local():  # автовход АРМ на своём компьютере: токены из окружения, см. engine/local_auth.py
+                    from . import local_auth
+
+                    local_auth.apply(self.headers, self.command)
                 fn()
             except (BrokenPipeError, ConnectionResetError):
                 pass
@@ -93,6 +105,10 @@ def make_handler(sched: Scheduler, broker: Broker):
             except ValueError as exc:
                 raise workbench.Error("Параметр limit должен быть целым") from exc
             if url.path.rstrip("/") in WORKBENCH_PATHS:
+                if self._local():
+                    from . import local_auth
+
+                    self._set_cookies = local_auth.set_cookies()
                 return self._send(200, (WEB / "workbench.html").read_bytes(), "text/html; charset=utf-8")
             if url.path in WORKBENCH_ASSETS:
                 name, kind = WORKBENCH_ASSETS[url.path]
