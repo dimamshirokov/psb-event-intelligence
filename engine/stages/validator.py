@@ -20,6 +20,7 @@ from datetime import datetime
 from ..extract import current_expansion_evidence, source_text
 from ..models import MOSCOW, now_iso, short_hash
 from ..textutil import find_amount, inn_is_valid, norm_company
+from ..llm import LLM_PARSERS
 from . import Context
 from .output import emit
 
@@ -173,7 +174,7 @@ class Validator:
         age = (datetime.now(MOSCOW).date() - when.date()).days if when else None
         if age is None or age > self.cfg["max_event_age_days"] or (age < 0 and row["assertion"] == "fact"):
             return self.finish(row, False, reasons + ["Дата события требует проверки"], "uncertain", sources=[src])
-        if row["parser"] in {"local","llm","gigachat"}:
+        if row["parser"] in LLM_PARSERS:
             if row["amount"] is not None and find_amount(row["quote"]) != row["amount"]:
                 return self.finish(row, False, reasons + ["Сумма из модели не подтверждена цитатой"], "uncertain", sources=[src])
             if norm_company(row["company_name"] or "") not in norm_company(raw_text):

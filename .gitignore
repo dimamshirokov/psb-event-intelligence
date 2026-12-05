@@ -18,3 +18,5 @@ output/
 
 # служебное
 .DS_Store
+*.sqlite
+data/README.txt

@@ -18,6 +18,7 @@ import time
 from ..extract import source_text
 from ..parallel import prepare
 from ..models import Event, short_hash
+from ..llm import LLM_PARSERS
 from . import Context
 
 log = logging.getLogger("engine.mapper")
@@ -62,7 +63,7 @@ def run(ctx: Context, limit: int = 500) -> int:
             if row["parser"] == "structured" and not ev.inn:
                 ev.inn = json.loads(row["raw_meta"] or "{}").get("inn")
             text = source_text(row["title"] or "", row["raw_text"] or "")
-            if row["parser"] in {"local", "llm", "gigachat"} and row["event_type"] != "INDUSTRY_SUPPORT":
+            if row["parser"] in LLM_PARSERS and row["event_type"] != "INDUSTRY_SUPPORT":
                 text = row["quote"] or text
             return copy(resolver).resolve(ev, text, ctx.catalog.polarity(ev.type))
         except Exception as exc:

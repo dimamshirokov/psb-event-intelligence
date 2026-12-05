@@ -71,7 +71,7 @@ EVENT_REASONS = {
 }
 STAGES = {"parser": "фильтр + парсер", "mapper": "маппер", "validator": "валидатор", "rules": "правила",
           "signal": "сигнал", "events": "события", "unknown": "—"}
-PARSER_LABELS = {"structured": "структурный источник (без LLM)", "gigachat": "GigaChat", "local": "локальная модель",
+PARSER_LABELS = {"structured": "структурный источник (без LLM)", "gigachat": "GigaChat", "local": "локальная модель", "qwen": "Qwen", "deepseek": "DeepSeek",
                  "llm": "LLM", "rules": "правила"}
 
 _ACTIVE = "EXISTS(SELECT 1 FROM triggers t WHERE t.event_id=e.id AND t.status='active')"

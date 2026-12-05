@@ -71,6 +71,12 @@ CREATE TABLE IF NOT EXISTS recommendation_notes (
     recommendation_id TEXT PRIMARY KEY, fingerprint TEXT, event_ids TEXT, focus TEXT
 );
 CREATE TABLE IF NOT EXISTS source_state (source TEXT PRIMARY KEY, state TEXT);
+-- телеметрия LLM: одна строка на попытку вызова провайдера (без ключей и текстов)
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT CURRENT_TIMESTAMP, task TEXT, provider TEXT, model TEXT,
+    prompt_version TEXT, raw_id TEXT, outcome TEXT, error_code TEXT, attempts INTEGER, latency_ms REAL,
+    prompt_tokens INTEGER, completion_tokens INTEGER
+);
 CREATE TABLE IF NOT EXISTS interpretation_queue (
     inn TEXT PRIMARY KEY, priority REAL, version INTEGER DEFAULT 1, next_at REAL DEFAULT 0
 );

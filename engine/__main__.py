@@ -60,6 +60,8 @@ def make_context(db: Path, sources=None, broker: Broker | None = None, console: 
         else:
             ctx.rank_llm = ctx.llm if rank_provider == getattr(ctx.llm, "provider", None) else _llm(rank_provider)
         ctx.settings["llm"]["rank_explanations"] = ctx.rank_llm is not None
+    for client in {id(c): c for c in (ctx.llm, ctx.rank_llm) if isinstance(c, llm_mod.LLMRouter)}.values():
+        client.sink = lambda rec: store.insert("llm_calls", rec)  # телеметрия каждой попытки вызова
     if broker:
         def on_event(event_id: str) -> None:
             rows = store.rows("SELECT * FROM company_events WHERE id=?", (event_id,))
@@ -67,8 +69,8 @@ def make_context(db: Path, sources=None, broker: Broker | None = None, console: 
                 broker.publish("event", api.event_view(store, ctx.catalog, rows[0]))
         ctx.on_event = on_event
     if ctx.llm:
-        log.info("парсер новостей: %s, модель %s; структурные источники — без LLM; при сбое — правила",
-                 ctx.llm.provider, ctx.llm.model)
+        log.info("парсер новостей: %s; структурные источники — без LLM; при сбое — следующий провайдер, затем правила",
+                 ctx.llm)
     else:
         log.info("парсер новостей: правила config/events.yaml (LLM не выбрана: --llm, LLM_BASE_URL или GIGACHAT_AUTH_KEY)")
     return ctx
@@ -154,7 +156,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--db", type=Path, default=None, help=f"по умолчанию {DEFAULT_DB.relative_to(ROOT)}")
     ap.add_argument("--offline", action="store_true", help="не обращаться к ЕГРЮЛ/реестру МСП онлайн")
     ap.add_argument("--no-llm", action="store_true", help="парсер только на правилах, даже если LLM настроена")
-    ap.add_argument("--llm", choices=("auto", "gigachat", "local", "none"), default=None,
+    ap.add_argument("--llm", choices=("auto", "qwen", "deepseek", "gigachat", "local", "none"), default=None,
                     help="парсер новостей: gigachat (GIGACHAT_AUTH_KEY), local (LLM_BASE_URL, LLM_MODEL), "
                          "none — правила; по умолчанию LLM_PROVIDER или auto")
     sub = ap.add_subparsers(dest="cmd")

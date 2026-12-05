@@ -36,6 +36,21 @@ def registered_names(company):
                               norm_company(company.get("name") or "")) if name}
 
 
+_GENERIC_ACTORS = {"индивидуальный предприниматель", "ип", "индивидуальный предприниматель глава кфх"}
+
+
+def name_variants(name: str) -> set[str]:
+    """Нормализованные варианты наименования из источника: полное, без скобок и сокращённое в скобках.
+    ЕИС пишет «ОБЩЕСТВО … "АВТОТРАНСПОРТНОЕ ПРЕДПРИЯТИЕ "ФОБОС" (ООО "АТП "ФОБОС")», реестр — «ООО «АТП "ФОБОС"»»."""
+    raw = (name or "").replace("\u00a0", " ")
+    out = {norm_company(raw)}
+    head, sep, tail = raw.partition("(")
+    if sep:
+        out.add(norm_company(head))
+        out.add(norm_company(tail.rsplit(")", 1)[0]))
+    return {v for v in out if v}
+
+
 class Resolver:
     """Идентификация: локальная БД компаний, затем (если задан ``online``) ЕГРЮЛ и реестр МСП ФНС.
 
@@ -173,7 +188,10 @@ class Resolver:
                 if not self.online:
                     self._code = "registry_missing"
                 return [], [f"ИНН {ev.inn} не найден {where}"]
-            if ev.company_name and actor not in registered_names(company):
+            names = registered_names(company)
+            variants = {v for v in name_variants(ev.company_name or "") | {actor} if v}
+            generic = not (variants - _GENERIC_ACTORS)  # «Индивидуальный предприниматель» без ФИО — имени нет
+            if ev.company_name and not generic and not variants.intersection(names):
                 self._code = "company_ambiguous"
                 return [], ["Наименование в событии расходится с владельцем ИНН"]
             return [ev.inn], ["ИНН указан в источнике и сверен с реестром"]

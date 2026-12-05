@@ -19,6 +19,7 @@ from datetime import date
 from ..extract import Extractor, coordinated_subjects, source_text
 from ..resolve import _DEFENDANT_QUOTE_RE
 from ..parallel import prepare
+from ..llm import PROMPT_VERSION, LLMRouter
 from ..models import Document, Event, short_hash
 from ..sources.press import PRESS_FEEDS
 from ..textutil import find_inns, find_org_names, find_quoted, norm, norm_company
@@ -228,12 +229,18 @@ def grounded_event_date(value, evidence, published_at):
 def parse_llm(ctx: Context, raw: dict) -> list[dict]:
     doc = _doc(raw)
     provider = getattr(ctx.llm, "provider", "llm")
-    key = f"llm:v3:{provider}:{ctx.llm.model}:{raw['id']}"
-    found = ctx.store.cache_get(key, ttl=30 * 86_400)
-    if found is None:
+    key = f"llm:{PROMPT_VERSION}:{provider}:{ctx.llm.model}:{raw['id']}"
+    cached = ctx.store.cache_get(key, ttl=30 * 86_400)
+    if cached is None:
         catalog = {t: s.label for t, s in ctx.catalog.specs.items() if s.patterns}
-        found = ctx.llm.extract(doc.title, doc.text, catalog)
-        ctx.store.cache_put(key, found)
+        kwargs = {"raw_id": raw["id"]} if isinstance(ctx.llm, LLMRouter) else {}
+        found = ctx.llm.extract(doc.title, doc.text, catalog, **kwargs)
+        # маршрут мог уйти к резервному провайдеру: событие помечается тем, кто фактически ответил
+        if isinstance(ctx.llm, LLMRouter) and ctx.llm.last_provider:
+            provider = ctx.llm.last_provider
+        ctx.store.cache_put(key, {"provider": provider, "events": found})
+    else:
+        provider, found = cached["provider"], cached["events"]
     full = norm(source_text(doc.title, doc.text))
     rows = []
     for i, e in enumerate(found):
@@ -300,6 +307,10 @@ def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict]
     provider = getattr(ctx.llm, "provider", "llm")
     try:
         rows = parse_llm(ctx, raw)
+        if rows:
+            provider = rows[0]["parser"]
+        elif isinstance(ctx.llm, LLMRouter) and ctx.llm.last_provider:
+            provider = ctx.llm.last_provider
         rule_rows = parse_rules(ctx, raw, extractor) if rows or ctx.settings["llm"].get("local_empty_rules", True) else []
         # Для совпадающего события оставляем результат модели, для пропущенных тип/компания — правила.
         keys = {(item["event_type"], norm_company(item["company_name"] or ""), item.get("ref")) for item in rows}

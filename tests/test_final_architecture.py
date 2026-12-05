@@ -1,0 +1,176 @@
+"""Регрессии и сценарии ТЗ PSB_Final_Architecture (раздел 40): маппинг структурных записей ЕИС,
+маршрутизация LLM по провайдерам и телеметрия. Сеть заменена тестовыми серверами."""
+import json
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from engine import registry
+from engine.llm import LLMError, LLMRouter, OpenAICompatibleClient, router_from_env
+from engine.models import Document
+from engine.resolve import name_variants
+from engine.scheduler import Scheduler
+from engine.stages import Context
+from engine.store import Store
+
+FIX = Path(__file__).parent / "fixtures"
+ECOPACK_INN = "6920819673"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = Store(Path(self.tmp.name) / "f.db")
+        registry.load(self.store, FIX / "msp_demo.csv")
+        self.out = []
+        self.ctx = Context(self.store, notifiers=[self.out.append])
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def tender(self, supplier: str, inn: str = ECOPACK_INN, ref: str = "1") -> None:
+        title = f"Победа в закупке: {supplier} — «Поставка упаковки»"
+        text = f"Контракт № {ref}. Поставщик: {supplier}, ИНН {inn}. Цена контракта 2 000 000 руб."
+        self.store.add_raw(Document(source="zakupki", source_type="procurement", title=title, text=text,
+                                    meta={"event_type": "TENDER_WIN", "inn": inn, "company": supplier,
+                                          "amount": 2_000_000, "ref": ref}))
+        Scheduler(self.ctx).run_cycle(collect=False)
+
+    def event(self):
+        return self.store.rows("SELECT * FROM company_events ORDER BY rowid DESC LIMIT 1")[0]
+
+
+class StructuredMappingTest(Base):
+    """Регрессия 05.12.2026: 340 карточек ЕИС стали «тёзками», потому что полное наименование
+    с сокращённым в скобках не совпадало с названием в реестре."""
+
+    def test_full_name_with_short_form_in_parentheses(self):
+        self.tender('ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "ЭКОПАК" (ООО "ЭКОПАК")')
+        e = self.event()
+        self.assertEqual((e["status"], e["inn"]), ("validated", ECOPACK_INN))
+        self.assertTrue(self.out)
+
+    def test_generic_ip_label_does_not_block_official_inn(self):
+        self.tender("Индивидуальный предприниматель", ref="2")
+        self.assertEqual(self.event()["status"], "validated")
+
+    def test_other_company_name_still_rejected(self):
+        self.tender('ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "ВЕКТОР" (ООО "ВЕКТОР")', ref="3")
+        e = self.event()
+        self.assertEqual((e["status"], e["reason_code"]), ("not_found", "company_ambiguous"))
+
+    def test_name_variants(self):
+        self.assertEqual(name_variants('ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "А" (ООО "АТП")'), {"а", "атп", "а атп"})
+
+
+class FakeOpenAI:
+    """OpenAI-совместимый сервер: mode ok | down | bad."""
+
+    def __init__(self, content: str):
+        self.content, self.mode, self.calls, self.auth = content, "ok", 0, []
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                fake.calls += 1
+                fake.auth.append(self.headers.get("Authorization"))
+                if fake.mode == "down":
+                    self.send_response(503)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                content = "{не json" if fake.mode == "bad" else fake.content
+                data = json.dumps({"choices": [{"message": {"content": content}}],
+                                   "usage": {"prompt_tokens": 120, "completion_tokens": 30}}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        self.url = f"http://127.0.0.1:{self.srv.server_port}/v1"
+
+    def stop(self):
+        self.srv.shutdown()
+
+
+EMPTY = json.dumps({"relevant": False, "events": []})
+CAT = {"BRANCH_OPENING": "Открытие"}
+
+
+class RouterTest(unittest.TestCase):
+    def server(self, content=EMPTY):
+        s = FakeOpenAI(content)
+        self.addCleanup(s.stop)
+        return s
+
+    def test_providers_only_from_env_no_invented_defaults(self):
+        self.assertIsNone(router_from_env(env={}))
+        env = {"QWEN_BASE_URL": "http://q/v1", "QWEN_MODEL": "qwen-id", "DEEPSEEK_BASE_URL": "http://d/v1",
+               "DEEPSEEK_MODEL": "ds-id", "LLM_BASE_URL": "http://l/v1", "LLM_MODEL": "local"}
+        r = router_from_env("extraction", env=env)
+        self.assertEqual([c.provider for c in r.clients], ["qwen", "local"])
+        r = router_from_env("identification", env=env)
+        self.assertEqual(r.clients[0].provider, "deepseek")
+        self.assertEqual([c.provider for c in router_from_env(provider="deepseek", env=env).clients], ["deepseek"])
+        with self.assertRaises(ValueError):
+            router_from_env(provider="qwen", env={})
+
+    def test_fallback_to_next_provider_with_telemetry(self):
+        qwen, local = self.server(), self.server()
+        qwen.mode = "down"
+        calls = []
+        router = LLMRouter([OpenAICompatibleClient("qwen", qwen.url, "qwen-id", "secret-q"),
+                            OpenAICompatibleClient("local", local.url, "local-id")], sink=calls.append)
+        self.assertEqual(router.extract("t", "", CAT, raw_id="r1"), [])
+        self.assertEqual(router.last_provider, "local")
+        self.assertEqual([(c["provider"], c["outcome"], c["error_code"]) for c in calls],
+                         [("qwen", "error", "http_error"), ("local", "ok", None)])
+        self.assertEqual((calls[1]["prompt_tokens"], calls[1]["completion_tokens"], calls[1]["raw_id"]), (120, 30, "r1"))
+        self.assertNotIn("secret-q", json.dumps(calls))
+        self.assertEqual(qwen.auth[0], "Bearer secret-q")
+
+    def test_all_providers_fail_raises_for_rules_fallback(self):
+        a, b = self.server(), self.server()
+        a.mode, b.mode = "bad", "down"
+        router = LLMRouter([OpenAICompatibleClient("qwen", a.url, "q"), OpenAICompatibleClient("deepseek", b.url, "d")])
+        with self.assertRaises(LLMError):
+            router.extract("t", "", CAT)
+        self.assertEqual(a.calls, 2)  # одна повторная попытка при некорректном JSON
+
+    def test_parser_uses_router_and_records_calls(self):
+        quote = "ООО «ЭкоПак» открыло новый цех в Твери"
+        srv = self.server(json.dumps({"relevant": True, "events": [{
+            "company_name": "ЭкоПак", "company_type": "ООО", "role": "subject", "location": "Тверь", "inn": None,
+            "event_type": "BRANCH_OPENING", "event_date": None, "amount": None, "quote": quote,
+            "confidence": 0.9, "negated": False, "hedged": False}]}, ensure_ascii=False))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        store = Store(Path(tmp.name) / "r.db")
+        self.addCleanup(store.close)
+        registry.load(store, FIX / "msp_demo.csv")
+        router = LLMRouter([OpenAICompatibleClient("qwen", srv.url, "qwen-id")])
+        ctx = Context(store, llm=router)
+        router.sink = lambda rec: store.insert("llm_calls", rec)
+        store.add_raw(Document(source="interfax", source_type="news", title=quote))
+        Scheduler(ctx).run_cycle(collect=False)
+        raw = store.rows("SELECT parser_used, outcome_code FROM raw_news")[0]
+        self.assertEqual((raw["parser_used"], raw["outcome_code"]), ("qwen", "events"))
+        ev = store.rows("SELECT parser, status FROM company_events")[0]
+        self.assertEqual(ev["parser"], "qwen")
+        calls = store.rows("SELECT provider, model, outcome, prompt_version FROM llm_calls WHERE task='extraction'")
+        self.assertEqual([(c["provider"], c["model"], c["outcome"]) for c in calls], [("qwen", "qwen-id", "ok")])
+        self.assertTrue(calls[0]["prompt_version"])
+
+
+if __name__ == "__main__":
+    unittest.main()
