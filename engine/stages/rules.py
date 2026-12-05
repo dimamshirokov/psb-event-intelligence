@@ -34,7 +34,16 @@ _EQUIPMENT_FINANCING = re.compile(
 class Rules:
     def __init__(self, path: Path = RULES_FILE) -> None:
         cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
-        self.source = path.name
+        self.configure(cfg, path.name)
+
+    @classmethod
+    def from_config(cls, cfg, source):
+        instance = cls.__new__(cls)
+        instance.configure(cfg, source)
+        return instance
+
+    def configure(self, cfg, source):
+        self.source = source
         self.triggers: dict[str, list[str]] = cfg["triggers"]
         self.risk = set(cfg.get("risk") or [])
         b = cfg.get("blocking") or {}

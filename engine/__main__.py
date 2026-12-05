@@ -289,7 +289,9 @@ def main(argv: list[str] | None = None) -> None:
         stop = threading.Event()
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
         try:
-            Scheduler(ctx, default_jobs(interval)).run_forever(stop)
+            sched = Scheduler(ctx, default_jobs(interval))
+            sched.source_scope = names
+            sched.run_forever(stop)
         except KeyboardInterrupt:
             stop.set()
         finally:
@@ -313,11 +315,15 @@ def main(argv: list[str] | None = None) -> None:
         interval = args.interval or cfg_interval
     sched = Scheduler(ctx, default_jobs(interval))
     sched.queue_only = args.cmd == "serve"
+    sched.source_scope = names if args.cmd == "live" else None
     httpd = serve(sched, broker, args.host, args.port)
     url = f"http://{args.host}:{args.port}/"
     print(f"Дашборд: {url}  БД: {db}")
     stop = threading.Event()
-    if ctx.sources:
+    if ctx.sources or args.cmd == "live":
+        if args.cmd == "live":
+            from .workbench_admin import recover_jobs
+            recover_jobs(ctx.store)
         print(f"Scheduler: источники {', '.join(s.name for s in ctx.sources)}; сбор каждые {interval:.0f} с, "
               f"стадии парсер → маппер → валидатор → правила → ранжировщик каждые 5 с")
         threading.Thread(target=lambda: (time.sleep(2), sched.run_forever(stop)), daemon=True).start()

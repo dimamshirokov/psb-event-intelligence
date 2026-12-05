@@ -209,6 +209,9 @@ class Store:
 
             self.db.commit()
             _retry(lambda: self.db.executescript(INTELLIGENCE_SCHEMA))
+            from .workbench_admin import SCHEMA as WORKBENCH_SCHEMA
+
+            _retry(lambda: self.db.executescript(WORKBENCH_SCHEMA))
             with self.db:
                 seed_intelligence(self.db)
 

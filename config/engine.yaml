@@ -115,3 +115,11 @@ company_hypotheses:
     text: Проверить влияние обязательств и изменений деятельности на денежный поток.
 resolver:
   name_similarity: 0.9
+
+# Операционные окна контакта пилота. Отдельно от формул скоринга.
+workbench_contact:
+  version: contact-v1
+  now_days: 14
+  recent_days: 30
+  finance_products:
+    - Кредит на развитие бизнеса

@@ -17,9 +17,22 @@ from .diagnostics import Diagnostics, Filters
 from .models import Document
 from .notify import Broker
 from .scheduler import Scheduler
+from . import workbench_admin as workbench
 
 log = logging.getLogger("engine.server")
 WEB = Path(__file__).resolve().parent.parent / "web"
+WORKBENCH_PATHS = {
+    "/admin", "/admin/overview", "/admin/sources", "/admin/strategies", "/admin/pipeline",
+    "/admin/signals", "/admin/metrics", "/admin/rules", "/admin/audit",
+    "/manager", "/manager/desk", "/manager/opportunities", "/manager/radar",
+    "/manager/calendar", "/manager/risks", "/manager/companies", "/manager/tasks",
+}
+WORKBENCH_ASSETS = {
+    "/workbench.css": ("workbench.css", "text/css"),
+    "/workbench.js": ("workbench.js", "text/javascript"),
+    "/workbench-admin.js": ("workbench-admin.js", "text/javascript"),
+    "/workbench-manager.js": ("workbench-manager.js", "text/javascript"),
+}
 ALLOWED_MANUAL_SOURCES = {"rbc", "ria", "interfax", "tass", "manual"}
 
 
@@ -51,12 +64,20 @@ def make_handler(sched: Scheduler, broker: Broker):
         def do_POST(self):
             self._safe(self._post)
 
+        def finish(self):
+            try:
+                super().finish()
+            finally:
+                store.close_reader()
+
         def _safe(self, fn):
             """Ошибка БД или обработчика → JSON 503/500 вместо трассировки и обрыва соединения."""
             try:
                 fn()
             except (BrokenPipeError, ConnectionResetError):
                 pass
+            except workbench.Error as exc:
+                self._json({"error": str(exc)}, exc.status)
             except sqlite3.Error as exc:
                 log.warning("БД недоступна для %s: %s", self.path, exc)
                 self._json({"error": "database unavailable", "detail": str(exc)}, 503)
@@ -67,7 +88,15 @@ def make_handler(sched: Scheduler, broker: Broker):
         def _get(self):
             url = urlparse(self.path)
             q = parse_qs(url.query)
-            limit = int(q.get("limit", ["300"])[0])
+            try:
+                limit = int(q.get("limit", ["300"])[0])
+            except ValueError as exc:
+                raise workbench.Error("Параметр limit должен быть целым") from exc
+            if url.path.rstrip("/") in WORKBENCH_PATHS:
+                return self._send(200, (WEB / "workbench.html").read_bytes(), "text/html; charset=utf-8")
+            if url.path in WORKBENCH_ASSETS:
+                name, kind = WORKBENCH_ASSETS[url.path]
+                return self._send(200, (WEB / name).read_bytes(), kind + "; charset=utf-8")
             if url.path in ("/", "/index.html"):
                 return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/records":
@@ -154,7 +183,31 @@ def make_handler(sched: Scheduler, broker: Broker):
                     return self._json(registry(store))
                 if url.path == "/api/admin/overview":
                     return self._json(admin.overview(store, min(200, max(1, limit))))
-                return self._json({"error": "not found"}, 404)
+                reader = store._reader()
+                reader.execute("BEGIN")
+                try:
+                    data = workbench.get(ctx, diag, url.path.removeprefix("/api/admin/"), q)
+                finally:
+                    reader.rollback()
+                if isinstance(data, bytes):
+                    return self._send(200, data, "text/csv; charset=utf-8")
+                return self._json(data)
+            if url.path.startswith("/api/manager/"):
+                from . import workbench_manager as manager
+
+                allowed, reason = manager.authorized(self.headers)
+                if not allowed:
+                    return self._json({"error": reason}, 403)
+                route = url.path.removeprefix("/api/manager/")
+                if route == "demo":
+                    return self._json(manager.DEMO)
+                reader = store._reader()
+                reader.execute("BEGIN")
+                try:
+                    data = manager.get(ctx, route, q)
+                finally:
+                    reader.rollback()
+                return self._json(data)
             if url.path == "/api/scoring/config":
                 from .admin import scoring_coefficients
                 return self._json(scoring_coefficients())
@@ -178,8 +231,50 @@ def make_handler(sched: Scheduler, broker: Broker):
                 return self._sse()
             self._json({"error": "not found"}, 404)
 
+        def _workspace_body(self):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 32768:
+                    self.close_connection = True
+                    raise workbench.Error("Ожидается JSON-запрос до 32 КБ", 413)
+                if self.headers.get_content_type() != "application/json":
+                    self.close_connection = True
+                    raise workbench.Error("Ожидается Content-Type: application/json", 415)
+                data = json.loads(self.rfile.read(length))
+                if not isinstance(data, dict):
+                    raise ValueError
+                return data
+            except (ValueError, UnicodeDecodeError) as exc:
+                if isinstance(exc, workbench.Error):
+                    raise
+                raise workbench.Error("Ожидается JSON-объект") from exc
+
         def _post(self):
-            if urlparse(self.path).path != "/api/ingest":
+            path = urlparse(self.path).path
+            if path.startswith("/api/admin/"):
+                from . import admin
+
+                allowed, reason = admin.authorized(self.headers)
+                if not allowed:
+                    self.close_connection = True
+                    return self._json({"error": reason}, 403)
+                body = self._workspace_body()
+                try:
+                    data, code = workbench.post(sched, path.removeprefix("/api/admin/"), body)
+                except (ValueError, TypeError) as exc:
+                    if isinstance(exc, workbench.Error):
+                        raise
+                    raise workbench.Error("Проверьте значения полей") from exc
+                return self._json(data, code)
+            if path == "/api/manager/tasks":
+                from . import workbench_manager as manager
+
+                allowed, reason = manager.authorized(self.headers, mutate=True)
+                if not allowed:
+                    self.close_connection = True
+                    return self._json({"error": reason}, 403)
+                return self._json(manager.task(store, self._workspace_body()))
+            if path != "/api/ingest":
                 return self._json({"error": "not found"}, 404)
             try:
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

@@ -129,4 +129,8 @@ def load(store: Store, path: str | Path, batch: int = 20000, progress=None, *, c
                              " (SELECT inn FROM snapshot_inns)")
             store.db.execute("DROP TABLE snapshot_inns")
     store.requeue_registry_matches()
+    from .models import now_iso
+
+    store.set_state("msp_registry", {"loaded_at": now_iso(), "rows_imported": total,
+                                    "complete_snapshot": complete_snapshot})
     return total

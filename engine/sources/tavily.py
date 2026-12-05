@@ -222,6 +222,8 @@ class TavilySource(Source):
             raise SourceUnavailable("disabled", "search_provider_disabled")
         if not self.client.key:
             raise SourceUnavailable("blocked_credentials")
+        from ..workbench_admin import active_search_tasks, strategy_progress
+
         start, end = news_window(self.window_days)
         today = end.isoformat()
         previous = store.get_state(self.name)
@@ -232,30 +234,40 @@ class TavilySource(Source):
         cap = min(self.per_poll, self.daily_limit - tried)
         verification = verification_query(store, self.verification_domains) if cap > 0 and self.verification_domains else None
         tasks = [verification] if verification else []
+        profiles = active_search_tasks(store, today)
+        # Высвобождаем место активным профилям, сохраняя поиски для проверки и YAML-план.
+        if profiles and len(tasks) < cap:
+            tasks.append(profiles[cursor % len(profiles)])
         tasks.extend(self.tasks[(cursor + index) % len(self.tasks)]
-                     for index in range(min(cap - len(tasks), len(self.tasks))))
+                     for index in range(max(0, min(cap - len(tasks), len(self.tasks)))))
         for task in tasks:
             task_id = task.get("verification_task")
             if not task_id:
                 cursor += 1
             domains = task["domains"]
-            hosts = {form for domain in domains for form in (domain, "www." + domain)}
-            cache_key = "tavily:" + short_hash(task["query"], tuple(domains), start, end, task.get("topic", "general"))
+            query_start = end - timedelta(days=task["window_days"] - 1) if task.get("profile") else start
+            requested = False
+            hosts = ({form for domain in domains for form in (domain, "www." + domain)}
+                     if not task.get("profile") else set(domains))
+            cache_key = "tavily:" + short_hash(task["query"], tuple(domains), query_start, end, task.get("topic", "general"))
             try:
                 cached = store.cache_get(cache_key, 6 * 3600)
                 if cached is None:
                     tried += 1
-                    rows, credits = self.client.search(task["query"], domains, start, end, task.get("topic", "general"))
+                    requested = True
+                    rows, credits = self.client.search(task["query"], domains, query_start, end, task.get("topic", "general"))
                     store.cache_put(cache_key, [{"url": row["url"]} for row in rows if isinstance(row, dict) and isinstance(row.get("url"), str)])
                 else:
                     rows, credits = cached, 0
             except SourceUnavailable as exc:
                 failure = exc
+                strategy_progress(store, task, today, requested=requested, error=exc.code)
                 traces.append({"task": task["kind"], "error": exc.code})
                 if task_id and exc.code != "http_429":
                     store.set_state("verify:" + task_id, {"attempt": task["attempt"], "retry_at": time.time() + 21_600,
                                                           "error": exc.code})
                 break  # не повторяем подряд тот же отказ доступа или лимита
+            strategy_progress(store, task, today, requested=requested, credits=credits)
             trace = {
                 "task": task["kind"],
                 "query": task["query"],
@@ -264,7 +276,7 @@ class TavilySource(Source):
                 "collected": 0,
             }
             traces.append(trace)
-            for row in rows[:5]:
+            for row in rows[:task.get("result_limit", 5)]:
                 try:
                     url = canonical_url(row["url"], hosts)
                     if url in seen or store.rows(
@@ -273,7 +285,15 @@ class TavilySource(Source):
                     ):
                         continue
                     seen.add(url)
-                    origin, html = self.fetch_page(url, hosts)
+                    if task.get("profile"):
+                        from .workbench import PublicReader
+
+                        code, origin, _, body = PublicReader(hosts, timeout=10).read(url)
+                        if code != 200:
+                            continue
+                        html = body.decode("utf-8", errors="replace")
+                    else:
+                        origin, html = self.fetch_page(url, hosts)
                     found = publication(origin, html)
                     if (
                         not found
@@ -284,7 +304,7 @@ class TavilySource(Source):
                     ):
                         continue
                     title, text, published, engine = found
-                    if not in_news_window(published, start, end):
+                    if not in_news_window(published, query_start, end):
                         continue
                 except (KeyError, TypeError, ValueError, OSError):
                     continue

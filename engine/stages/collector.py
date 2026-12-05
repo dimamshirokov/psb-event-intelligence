@@ -44,9 +44,10 @@ def run(ctx: Context, limit=None, sources=None, scheduled=False, collection_id=N
         sources = [s for s in sources if ctx.store.get_state("poll:" + s.name).get("next_at", 0) <= now]
 
     def fetch(src):
+        fetch_started = time.monotonic()
         buffered = FetchStore(ctx.store)
         try:
-            return src.fetch(buffered), buffered.states
+            return src.fetch(buffered), buffered.states, round((time.monotonic() - fetch_started) * 1000)
         finally:
             ctx.store.close_reader()
 
@@ -71,10 +72,12 @@ def run(ctx: Context, limit=None, sources=None, scheduled=False, collection_id=N
             with ctx.store.transaction():
                 ctx.store.set_state(key, {"next_at": time.time() + delay, "failures": failures, "error": error, "status": status, "last_success": prior.get("last_success")})
                 _record_collection(ctx.store, collection_id, started, src.name, {"error": error, "status": status})
+                ctx.store.db.execute("INSERT INTO workbench_collection_history(source,state,error) VALUES (?,?,?)",
+                                     (src.name,status,error))
             ctx.count("source_errors_" + src.name)
             log.warning("Источник %s: %s", src.name, error)
             continue
-        docs, states = result
+        docs, states, latency = result
         with ctx.store.transaction():
             added = sum(ctx.store.add_raw(d, collection_id=collection_id) for d in docs)
             for name, state in states.items():
@@ -83,8 +86,11 @@ def run(ctx: Context, limit=None, sources=None, scheduled=False, collection_id=N
             status = observed.get("status", "live_verified")
             last_success = time.time() if status == "live_verified" else ctx.store.get_state(key).get("last_success")
             ctx.store.set_state(key, {"next_at": time.time() + getattr(src, "interval", 0), "documents": len(docs),
-                                      "status": status, "last_success": last_success, "error": observed.get("error")})
+                                      "status": status, "last_success": last_success, "error": observed.get("error"),
+                                      "latency_ms": latency, "duplicates": len(docs) - added})
             _record_collection(ctx.store, collection_id, started, src.name, {"received": len(docs), "new": added})
+            ctx.store.db.execute("INSERT INTO workbench_collection_history(source,state,received,new_documents,latency_ms,error)"
+                                 " VALUES (?,?,?,?,?,?)",(src.name,status,len(docs),added,latency,observed.get("error")))
         total += added
         ctx.count("raw_fetched", len(docs))
         ctx.count("raw_duplicates", len(docs) - added)
