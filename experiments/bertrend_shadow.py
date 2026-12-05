@@ -29,6 +29,17 @@ REVISION = "e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
 SEED = 42
 
 
+def _texts(value):
+    """Тексты из ячейки Documents: вложенные списки и пары (период, документы) разной формы."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            yield from _texts(item)
+    elif hasattr(value, "tolist"):
+        yield from _texts(value.tolist())
+
+
 def load_corpus(db_path: str, min_chars: int):
     import pandas as pd
 
@@ -64,16 +75,29 @@ def main(argv=None):
 
     started = time.time()
     df = load_corpus(args.db, args.min_chars)
-    encoder = SentenceTransformer(MODEL, revision=REVISION, device="cpu")
-    embeddings = encoder.encode(df["text"].tolist(), batch_size=32, show_progress_bar=False, normalize_embeddings=True)
+    cache = ROOT / "output" / "bertrend" / "embeddings.npy"
+    ids = ROOT / "output" / "bertrend" / "embeddings.ids.json"
+    if cache.exists() and ids.exists() and json.loads(ids.read_text()) == df["document_id"].tolist():
+        embeddings = np.load(cache)  # тот же корпус и модель — повтор без пересчёта
+    else:
+        encoder = SentenceTransformer(MODEL, revision=REVISION, device="cpu")
+        embeddings = encoder.encode(df["text"].tolist(), batch_size=32, show_progress_bar=False, normalize_embeddings=True)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        np.save(cache, embeddings)
+        ids.write_text(json.dumps(df["document_id"].tolist()))
     embed_seconds = time.time() - started
 
     topic_model = BERTopicModel({
-        "global": {"language": "English"},  # стоп-слова BERTrend есть только для English/French — отключены ниже
-        "vectorizer_model": {"min_df": 2, "stop_words": False},
+        "vectorizer_model": {"min_df": 2, "stop_words": None},
         "umap_model": {"n_neighbors": 10, "n_components": 5, "random_state": SEED},
         "hdbscan_model": {"min_cluster_size": 5, "min_samples": 3},
     })
+    # Встроенные стоп-слова BERTrend есть только для французского и английского: подставляем русский список
+    # NLTK (тот же пакет, что BERTrend уже использует) и пересобираем модели BERTopic с этим словарём.
+    from nltk.corpus import stopwords
+
+    topic_model.config["vectorizer_model"]["stop_words"] = stopwords.words("russian")
+    topic_model._initialize_models()
     bertrend = BERTrend(topic_model=topic_model)
     grouped = group_by_days(df.copy(), day_granularity=args.granularity)
     # BERTrend индексирует эмбеддинги по позициям исходной таблицы
@@ -97,8 +121,9 @@ def main(argv=None):
         out = []
         for _, row in frame.iterrows():
             topic = int(row["Topic"])
-            docs = [d for _, group in (bertrend.merged_df.loc[bertrend.merged_df["Topic"] == topic, "Documents"].iloc[0]
-                                       if topic in set(bertrend.merged_df["Topic"]) else []) for d in group]
+            cell = (bertrend.merged_df.loc[bertrend.merged_df["Topic"] == topic, "Documents"].iloc[0]
+                    if topic in set(bertrend.merged_df["Topic"]) else [])
+            docs = list(_texts(cell))
             ids = [text_to_id[d] for d in docs if d in text_to_id]
             yaml_overlap = {}
             for doc_id in ids:
