@@ -122,3 +122,57 @@ def fmt_rub(value: float | None) -> str:
 
 def program_regions(text: str) -> list[str]:
     return re.findall(r"\b(?:[а-я-]+(?:ск|цк)[а-я]*\s+(?:кра[йяе]|област[ьи])|республик[аеиуы]\s+[а-я-]+)\b", norm(text))
+
+
+# Названия СМИ и агентств не являются участниками событий (ТЗ, 7.1 и сценарий 55)
+MEDIA_NAMES = {
+    "бизнес online", "business online", "коммерсантъ", "коммерсант", "ведомости", "рбк", "rbc", "тасс",
+    "риа новости", "риа", "интерфакс", "interfax", "cnews", "new retail", "retail ru", "агроинвестор",
+    "oborot ru", "оборот ру", "72 ру", "72ru", "известия", "российская газета", "лента ру", "газета ru",
+    "forbes", "форбс", "frank media", "the bell", "reuters", "bloomberg", "axios", "dp ru", "деловой петербург",
+    "эксперт", "секрет фирмы", "vc ru", "фонтанка", "e1", "ngs",
+}
+
+
+def plausible_company(name: str | None) -> bool:
+    """Похоже ли на название организации: не СМИ и не обычная фраза в кавычках («мозг», «пытаются быть
+    милыми»). Названия организаций пишутся с заглавной буквы, цифры или латиницы."""
+    if not name or not name.strip():
+        return False
+    first = next((ch for ch in name.strip() if ch.isalnum()), "")
+    if not first or (first.isalpha() and first.islower()):
+        return False
+    return norm_company(name) not in MEDIA_NAMES
+
+
+# Коммерческий бренд латиницей после описания субъекта: «производитель экипировки из Екатеринбурга DRAGONFLY»
+_BRAND_RE = re.compile(
+    r"(?i:производител\w*|компани\w*|бренд\w*|сет[ьи]|предприяти\w*|завод\w*|марк[аиу]|стартап\w*|ритейлер\w*)"
+    r"(?:\s+[^\s.,;:!?«»\"]+){0,7}?\s+([A-Z][A-Z0-9&\-]{2,}(?:\s+[A-Z][A-Za-z0-9&\-]{1,})?)(?![A-Za-z0-9])")
+
+
+def find_brands(text: str) -> list[str]:
+    """Латинские бренды, введённые описанием субъекта. Бренд — не юрлицо: ИНН по нему подтверждает
+    только маппер или Company Discovery."""
+    out: list[str] = []
+    for m in _BRAND_RE.findall(text or ""):
+        if m not in out and norm_company(m) not in MEDIA_NAMES:
+            out.append(m)
+    return out
+
+
+_TRANSLIT = str.maketrans({"а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh",
+                           "з": "z", "и": "i", "й": "y", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p",
+                           "р": "r", "с": "s", "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "c", "ч": "ch",
+                           "ш": "sh", "щ": "sch", "ъ": "", "ы": "y", "ь": "", "э": "e", "ю": "yu", "я": "ya"})
+
+
+def translit_match(brand: str, legal_name: str, threshold: float = 0.75) -> bool:
+    """Латинский бренд и кириллическое наименование звучат одинаково: DRAGONFLY ↔ «Дрэгонфлай»."""
+    from difflib import SequenceMatcher
+
+    a = re.sub(r"[^a-z0-9]", "", (brand or "").lower())
+    b = re.sub(r"[^a-z0-9]", "", norm_company(legal_name).translate(_TRANSLIT))
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return SequenceMatcher(None, a, b, autojunk=False).ratio() >= threshold

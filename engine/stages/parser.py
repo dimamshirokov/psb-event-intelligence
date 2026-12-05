@@ -22,7 +22,8 @@ from ..parallel import prepare
 from ..llm import PROMPT_VERSION, LLMRouter
 from ..models import Document, Event, short_hash
 from ..sources.press import PRESS_FEEDS
-from ..textutil import find_inns, find_org_names, find_quoted, norm, norm_company
+from ..textutil import (find_brands, find_inns, find_org_names, find_quoted, norm, norm_company,
+                        plausible_company)
 from . import Context
 
 log = logging.getLogger("engine.parser")
@@ -72,6 +73,9 @@ def supported_claim(title, event_type, quote):
     return True
 
 
+_UNNAMED_SUBJECT_RE = re.compile(r"^(?:\w+ ){0,3}(?:производител|компани|предприяти|завод|сеть|бренд|стартап)\w*")
+
+
 def development_evidence(event_type, quote, name=None):
     """В релизах отделяем действие конкретной компании от поступков фонда и его клиентов."""
     if event_type == "INDUSTRY_SUPPORT":
@@ -109,7 +113,7 @@ def rule_candidates(ev: Event, text: str, polarity: str) -> list[tuple[str, str]
     истец не рассматривается. Иначе — подлежащее заголовка («Х» открыла…) и организации,
     названные с формой (ООО «Х», компания «Х»), затем прочие названия в кавычках."""
     out: list[tuple[str, str]] = []
-    add = lambda n, r: n and all(n != x for x, _ in out) and out.append((n.strip(), r))  # noqa: E731
+    add = lambda n, r: n and plausible_company(n) and all(n != x for x, _ in out) and out.append((n.strip(), r))  # noqa: E731
     if ev.company_name:
         add(ev.company_name, "subject")
     defendants = [m.strip() for m in _DEFENDANT_QUOTE_RE.findall(text)] if polarity == "risk" else []
@@ -188,14 +192,21 @@ def parse_rules(ctx: Context, raw: dict, extractor: Extractor) -> list[dict]:
         context = ev.quote if polarity == "sales" else text
         cands = rule_candidates(ev, context, polarity)
         name, role = cands[0] if cands else (None, "subject")
+        brand = False
         if doc.source in PRESS_FEEDS:
             supported, name = development_evidence(ev.type, ev.quote, name if ev.company_name else None)
             if not supported:
-                continue
+                # пресс-релиз о безымянном субъекте («производитель … расширяет производство»): единственный
+                # бренд публикации — кандидат в участники; юрлицо по бренду подтверждают маппер и Discovery
+                brands = find_brands(text)
+                if not (polarity == "sales" and len(brands) == 1 and _UNNAMED_SUBJECT_RE.search(norm(doc.title))):
+                    continue
+                name, role, brand = brands[0], "subject", True
         inns = find_inns(ev.quote)
         participants = list(dict.fromkeys(find_org_names(text) + ([name] if name else [])))
         rows.append(_row(raw, ev, "rules", i, company_name=name, role=role,
-                         attributes={"participants": participants, "actor_grounded": bool(name and norm_company(name) in norm_company(ev.quote))},
+                         attributes={"participants": participants, "brand": brand,
+                                     "actor_grounded": bool(name and norm_company(name) in norm_company(ev.quote))},
                          company_type=_company_type(name or "", text), location=_location(text),
                          inn=ev.inn or (inns[0] if len(set(inns)) == 1 and not name else None),
                          ref=doc.meta.get("ref") or reference(text), origin_key=doc.meta.get("origin_url"),
@@ -262,6 +273,9 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
         ):
             continue  # модернизация для заказчика сама по себе не доказывает инвестиции исполнителя
         name = e["company_name"]
+        if not plausible_company(name):  # СМИ или обычная фраза — не участник события
+            ctx.count("llm_implausible_actor_dropped")
+            continue
         if doc.source in PRESS_FEEDS:
             supported, actor = development_evidence(etype, e["quote"], name)
             if not supported:

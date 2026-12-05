@@ -10,7 +10,8 @@ from datetime import date
 from .config import industry_patterns, settings
 from .models import Event
 from .store import Store
-from .textutil import find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, program_regions
+from .textutil import (find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, plausible_company,
+                       program_regions, translit_match)
 
 log = logging.getLogger("engine.resolve")
 _LEAD_QUOTE_RE = re.compile(r"^\s*[«\"“]([^»\"”]{2,60})[»\"”]\s+[а-яё]")
@@ -71,9 +72,14 @@ class Resolver:
     статусом ``not_msp`` («не МСП») и причиной.
     """
 
-    def __init__(self, store: Store, online=None) -> None:
+    def __init__(self, store: Store, online=None, discovery=None) -> None:
         self.store = store
         self.online = online
+        if discovery is None and online is not None and hasattr(online, "egrul_search"):
+            from .discovery import CompanyDiscovery
+
+            discovery = CompanyDiscovery(store, online)
+        self.discovery = discovery
         self.industries = industry_patterns()
         self._names: list[tuple[str, str]] | None = None
         self._registry_size: int | None = None
@@ -220,7 +226,7 @@ class Resolver:
             candidates.append(actor if owners else ev.company_name)
         org_names = find_org_names(text)
         # в рисковом событии с явным ответчиком («иск к „Х“») истец не рассматривается
-        pool = defendants if defendants else org_names + find_quoted(text)
+        pool = [n for n in (defendants if defendants else org_names + find_quoted(text)) if plausible_company(n)]
         if defendants:
             candidates = list(dict.fromkeys(defendants))
         elif not candidates:
@@ -275,6 +281,14 @@ class Resolver:
                 if lead and not defendants:
                     online.append(lead.group(1).strip())
                 online += [c for c in org_names if c not in online and not defendants]
+            attrs = ev.attributes or {}
+            if attrs.get("brand") and ev.company_name:
+                # бренд в публикации связан с юрлицом, названным в ней же («директор ООО „Дрэгонфлай“ …
+                # Компания DRAGONFLY»): ищем юрлицо, бренд остаётся доказательством связи
+                linked = [n for n in find_org_names(text) if translit_match(ev.company_name, n)]
+                if len(linked) == 1:
+                    notes.append(f"Бренд {ev.company_name} связан с юрлицом «{linked[0]}», названным в той же публикации")
+                    online = [linked[0]] + [c for c in online if c != linked[0]]
             for cand in online[:MAX_ONLINE_NAMES]:
                 try:
                     company, note = self.online.find_by_name(cand, text)
@@ -288,6 +302,15 @@ class Resolver:
                 if company:
                     self.refresh()
                     return [company["inn"]], [note]
+                if codes[-1] == "company_ambiguous" and self.discovery is not None:
+                    # тёзки: ограниченный углублённый поиск по признакам публикации (ТЗ, 8.1)
+                    found = self.discovery.discover(cand, text, "object" if cand in defendants else "subject")
+                    notes.append(found["reason"])
+                    if found["status"] == "mapped":
+                        company = self._known(found["inn"])
+                        if company:
+                            self.refresh()
+                            return [found["inn"]], notes
         for code in ("company_ambiguous", "lookup_failed"):  # тёзки важнее сбоя, сбой важнее «не найдено»
             if code in codes:
                 self._code = code

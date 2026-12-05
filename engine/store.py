@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS recommendation_notes (
     recommendation_id TEXT PRIMARY KEY, fingerprint TEXT, event_ids TEXT, focus TEXT
 );
 CREATE TABLE IF NOT EXISTS source_state (source TEXT PRIMARY KEY, state TEXT);
+-- кеш Company Discovery: соответствие бренда (и контекста региона) юрлицу с доказательствами и сроком
+CREATE TABLE IF NOT EXISTS brand_cache (
+    brand TEXT, context TEXT, inn TEXT, status TEXT, reason TEXT, evidence TEXT, alternatives TEXT,
+    checked_at TEXT, expires_at TEXT, PRIMARY KEY (brand, context)
+);
 -- телеметрия LLM: одна строка на попытку вызова провайдера (без ключей и текстов)
 CREATE TABLE IF NOT EXISTS llm_calls (
     id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT DEFAULT CURRENT_TIMESTAMP, task TEXT, provider TEXT, model TEXT,

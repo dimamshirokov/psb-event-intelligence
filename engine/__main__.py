@@ -60,7 +60,13 @@ def make_context(db: Path, sources=None, broker: Broker | None = None, console: 
         else:
             ctx.rank_llm = ctx.llm if rank_provider == getattr(ctx.llm, "provider", None) else _llm(rank_provider)
         ctx.settings["llm"]["rank_explanations"] = ctx.rank_llm is not None
-    for client in {id(c): c for c in (ctx.llm, ctx.rank_llm) if isinstance(c, llm_mod.LLMRouter)}.values():
+    if llm is not False and llm != "none":
+        try:
+            ctx.identify_llm = llm_mod.router_from_env("identification")
+        except ValueError:
+            ctx.identify_llm = None
+    for client in {id(c): c for c in (ctx.llm, ctx.rank_llm, ctx.identify_llm)
+                   if isinstance(c, llm_mod.LLMRouter)}.values():
         client.sink = lambda rec: store.insert("llm_calls", rec)  # телеметрия каждой попытки вызова
     if broker:
         def on_event(event_id: str) -> None:

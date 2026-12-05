@@ -185,3 +185,116 @@ class NameScanTest(Base):
         Scheduler(self.ctx).run_cycle(collect=False)
         self.assertEqual(self.store.rows("SELECT COUNT(*) n FROM triggers")[0]["n"], 0)
         self.assertNotIn("4707058997", {e["inn"] for e in self.store.rows("SELECT inn FROM company_events")})
+
+
+class FakeFns:
+    """Ответы ЕГРЮЛ/реестра МСП для Company Discovery без сети."""
+
+    def __init__(self, rows, profiles):
+        self.rows, self.profiles, self.searches = rows, profiles, 0
+        self.last_code = None
+
+    def egrul_search(self, name):
+        self.searches += 1
+        return {"rows": self.rows, "total": len(self.rows)}
+
+    def msp(self, inn):
+        return self.profiles[inn]
+
+    def pb_card(self, inn):
+        return {}
+
+    def find_by_name(self, name, text=""):
+        alive = [r for r in self.rows if not r.get("end_date")]
+        if len(alive) > 1:
+            self.last_code = "company_ambiguous"
+            return None, f"«{name}»: в ЕГРЮЛ {len(alive)} действующих тёзки, ИНН однозначно не определить"
+        self.last_code = "company_unknown"
+        return None, f"«{name}»: нет"
+
+    def company(self, inn, row=None):
+        return None
+
+
+TWINS = [{"inn": "6670413597", "ogrn": "1136670026790", "name": "ООО «ДРЭГОНФЛАЙ»", "full_name": None,
+          "region": "Свердловская область", "kind": "ul", "end_date": None},
+         {"inn": "7806089141", "ogrn": "1157847055365", "name": "ООО «ДРЭГОНФЛАЙ»", "full_name": None,
+          "region": "Г.Санкт-Петербург", "kind": "ul", "end_date": None}]
+PROFILES = {"6670413597": {"is_active": True, "okved": "14.13", "category": "малое"},
+            "7806089141": {"is_active": True, "okved": "10.89.2", "category": "микро"}}
+RELEASE = ("Производитель спортивной экипировки из Екатеринбурга DRAGONFLY расширяет производство. "
+           "Генеральный директор ООО «Дрэгонфлай» рассказал о планах.")
+
+
+class DiscoveryTest(Base):
+    def make(self, rows=TWINS, profiles=PROFILES, llm=None):
+        from engine.discovery import CompanyDiscovery
+        self.fns = FakeFns(rows, profiles)
+        return CompanyDiscovery(self.store, self.fns, llm=llm)
+
+    def test_region_and_activity_pick_one_with_evidence_and_cache(self):
+        d = self.make()
+        r = d.discover("Дрэгонфлай", RELEASE)
+        self.assertEqual((r["status"], r["inn"]), ("mapped", "6670413597"))
+        self.assertIn("Свердловская", r["reason"])
+        self.assertEqual([a["inn"] for a in r["alternatives"]], ["7806089141"])
+        self.assertEqual(r["evidence"]["web_search"], "unavailable")
+        again = d.discover("Дрэгонфлай", RELEASE)
+        self.assertTrue(again.get("cached"))
+        self.assertEqual(self.fns.searches, 1)
+
+    def test_no_distinguishing_evidence_stays_ambiguous(self):
+        r = self.make().discover("Дрэгонфлай", "ООО «Дрэгонфлай» открыло новый офис.")
+        self.assertEqual((r["status"], r["inn"]), ("ambiguous", None))
+        self.assertEqual(len(r["alternatives"]), 2)
+
+    def test_llm_tiebreak_only_from_candidates(self):
+        class LLM:
+            def __init__(self, answer):
+                self.answer = answer
+
+            def interpret(self, facts):
+                return self.answer
+
+        text = "ООО «Дрэгонфлай» открыло новый офис."
+        bad = self.make(llm=LLM({"inn": "7707083893", "reason": "придуманный ИНН вне списка кандидатов"}))
+        self.assertEqual(bad.discover("Дрэгонфлай", text)["status"], "ambiguous")
+        self.store._x("DELETE FROM brand_cache")
+        good = self.make(llm=LLM({"inn": "7806089141", "reason": "кандидат из списка выбран по признакам"}))
+        r = good.discover("Дрэгонфлай", text)
+        self.assertEqual((r["status"], r["inn"]), ("mapped", "7806089141"))
+
+    def test_brand_linked_to_legal_name_in_same_release(self):
+        from engine.resolve import Resolver
+        from engine.models import Event
+        fns = FakeFns(TWINS, PROFILES)
+        fns.company = lambda inn, row=None: (self.store.upsert_companies([{
+            "inn": inn, "name": "ООО «ДРЭГОНФЛАЙ»", "norm_name": "дрэгонфлай", "is_msp": 1, "origin": "fns_online"}])
+            or self.store.company(inn))
+        res = Resolver(self.store, fns)
+        ev = Event(type="BRANCH_OPENING", doc_id="d", source="corpmsp", source_type="company_press", title="x",
+                   description="", date="2026-12-04", company_name="DRAGONFLY", attributes={"brand": True})
+        out = res.resolve(ev, RELEASE, "sales")
+        self.assertEqual(out[0].inn, "6670413597")
+        self.assertTrue(any("Бренд DRAGONFLY связан" in r for r in out[0].reasons))
+
+
+class ExtractionQualityTest(Base):
+    def types(self, title, text=""):
+        from engine.extract import Extractor
+        return [e.type for e in Extractor().extract(Document(source="tass", source_type="news", title=title, text=text))]
+
+    def test_fire_is_not_opening(self):
+        self.assertEqual(self.types("Под Симферополем потушили открытый огонь на двух складах"), [])
+
+    def test_media_and_phrases_are_not_participants(self):
+        from engine.textutil import plausible_company
+        self.assertFalse(plausible_company("БИЗНЕС Online"))
+        self.assertFalse(plausible_company("пытаются быть милыми"))
+        self.assertFalse(plausible_company("мозг"))
+        self.assertTrue(plausible_company("ЭкоПак"))
+        self.assertTrue(plausible_company("1С-Битрикс"))
+
+    def test_brand_from_unnamed_subject_release(self):
+        from engine.textutil import find_brands
+        self.assertEqual(find_brands(RELEASE), ["DRAGONFLY"])

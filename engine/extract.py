@@ -44,6 +44,7 @@ class EventSpec:
     suppressed_by: tuple[str, ...] = ()
     refine: tuple[re.Pattern, str] | None = None
     requires: re.Pattern | None = None  # без этого шаблона в тексте событие не засчитывается
+    exclude: tuple[re.Pattern, ...] = ()  # предложение с таким шаблоном не подтверждает событие
 
 
 class Catalog:
@@ -65,6 +66,7 @@ class Catalog:
                 suppressed_by=tuple(e.get("suppressed_by", ())),
                 refine=refine,
                 requires=re.compile(e["requires"]) if e.get("requires") else None,
+                exclude=tuple(re.compile(x) for x in e.get("exclude", ())),
             )
 
     def label(self, event_type: str) -> str:
@@ -181,6 +183,8 @@ class Extractor:
             matches = []
             for i, sentence in enumerate(originals):
                 if not any(pattern.search(norm(sentence)) for pattern in spec.patterns):
+                    continue
+                if any(x.search(norm(sentence)) for x in spec.exclude):
                     continue
                 if (spec.type == "NEW_SALES_CHANNEL" and norm(sentence).startswith("оператором ")
                         and not re.search(r"открыл|запуст|начал[аои]? работу", norm(doc.title))):

@@ -43,6 +43,7 @@ class Context:
     stats: dict = field(default_factory=dict)
 
     rank_llm: object | None = None
+    identify_llm: object | None = None  # маршрут llm.routing.identification для Company Discovery
     _count_lock: object = field(default_factory=Lock, repr=False)
     _resolver: object | None = None
 
@@ -51,7 +52,12 @@ class Context:
         if self._resolver is None or self._resolver.store is not self.store:
             from ..resolve import Resolver
 
-            self._resolver = Resolver(self.store, self.online)
+            discovery = None
+            if self.online is not None and hasattr(self.online, "egrul_search"):
+                from ..discovery import CompanyDiscovery
+
+                discovery = CompanyDiscovery(self.store, self.online, llm=self.identify_llm)
+            self._resolver = Resolver(self.store, self.online, discovery)
         return self._resolver
 
     def count(self, key: str, n: int = 1) -> None:
