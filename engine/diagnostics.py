@@ -27,6 +27,8 @@ DOC_REASONS = {
     "llm_failed_no_events": ("parser", "Модель упала, правила тоже ничего не нашли",
                              "Документы: модель не ответила или ответила некорректно, резервные правила событий не нашли"),
     "parser_error": ("parser", "Ошибка парсера", "Документы, на которых парсер завершился исключением"),
+    "structured_observation": ("parser", "Структурированное наблюдение",
+                               "Извещение или решение сохранено, условия подтверждённого события ещё отсутствуют"),
     "queued_parser": ("parser", "Ждёт парсера", "Документы в raw_news со статусом new"),
     "no_events_legacy": ("parser", "0 событий (причина не сохранена)",
                          "Документы старой версии с нулём событий: исход парсера тогда не сохранялся"),
@@ -102,7 +104,7 @@ _DOC_SIGNAL = ("EXISTS(SELECT 1 FROM company_events e2 JOIN triggers t ON t.even
                "WHERE e2.raw_id=r.id AND t.status='active')")
 DOC_REASON_SQL = f"""CASE
   WHEN r.status='new' THEN 'queued_parser'
-  WHEN r.outcome_code IN ('parser_error','llm_failed_no_events','no_events') THEN r.outcome_code
+  WHEN r.outcome_code IN ('parser_error','llm_failed_no_events','no_events','structured_observation') THEN r.outcome_code
   WHEN r.outcome_code IS NULL AND COALESCE(r.n_events,0)=0 THEN 'no_events_legacy'
   WHEN {_DOC_SIGNAL} THEN 'doc_signal'
   ELSE 'doc_no_signal' END"""

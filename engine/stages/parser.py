@@ -22,6 +22,7 @@ from ..parallel import prepare
 from ..llm import PROMPT_VERSION, LLMRouter
 from ..models import Document, Event, short_hash
 from ..sources.press import PRESS_FEEDS
+from ..sources.rss import ARTICLE_FEEDS, read_article
 from ..textutil import (find_brands, find_inns, find_org_names, find_quoted, norm, norm_company,
                         plausible_company)
 from . import Context
@@ -49,6 +50,13 @@ _SIGNED_CONTRACT_RE = re.compile(
     r"(?:заключ|подпис)\w* (?:\w+ ){0,3}(?:контракт|договор|соглашени)"
     r"|стал\w* (?:официальн\w+ )?(?:поставщиком|партнером)"
 )
+_SPORT_SIGNING_RE = re.compile(r"\b(?:подпис|заключ)\w*\s+контракт\w*\b")
+_SPORT_CONTEXT_RE = re.compile(
+    r"\b(?:хоккеист\w*|футболист\w*|баскетболист\w*|спортсмен\w*|нхл|кхл|нба|нью-йорк рейнджерс)\b"
+)
+_COMMERCIAL_CONTEXT_RE = re.compile(r"\b(?:спонсор\w*|поставк\w*|подряд\w*)\b")
+_FRAMEWORK_RE = re.compile(r"\b(?:соглашени\w*|меморандум\w*)\s+о\s+(?:партнерстве|сотрудничестве|взаимодействии)\b")
+_PAYMENT_RE = re.compile(r"\b(?:оплат\w*|предоплат\w*|аванс\w*|коммерческ\w+\s+контракт\w*)\b")
 
 
 _RESEARCH_COMPANY_RE = re.compile(
@@ -61,7 +69,15 @@ _PERSONAL_INSOLVENCY_RE = re.compile(
 )
 
 
+def _sports_signing(value):
+    text = norm(value)
+    return bool(_SPORT_SIGNING_RE.search(text) and _SPORT_CONTEXT_RE.search(text)
+                and not _COMMERCIAL_CONTEXT_RE.search(text))
+
+
 def supported_claim(title, event_type, quote):
+    if event_type == "NEW_CONTRACT" and _sports_signing(quote):
+        return False
     if event_type == "INDUSTRY_SUPPORT":
         return bool(_NEW_PROGRAM_RE.search(norm(title + " " + quote)))
     if event_type in {"TENDER_WIN", "CONSTRUCTION_TENDER_WIN"}:
@@ -71,6 +87,17 @@ def supported_claim(title, event_type, quote):
     if event_type in {"COURT_CLAIM", "ENFORCEMENT"}:
         return len(_FORM_NAME_RE.findall(quote)) <= 1 or len(_DEFENDANT_QUOTE_RE.findall(quote)) == 1
     return True
+
+
+def _article_supports_claim(doc, event_type, quote):
+    if not supported_claim(doc.title, event_type, quote):
+        return False
+    if event_type != "NEW_CONTRACT" or doc.source not in ARTICLE_FEEDS or doc.meta.get("content_scope") != "article":
+        return True
+    evidence = norm(quote)
+    is_headline = evidence.strip(" .") == norm(doc.title).strip(" .")
+    lead = evidence + (" " + norm(doc.text[:900]) if is_headline else "")
+    return not _FRAMEWORK_RE.search(lead) or bool(_PAYMENT_RE.search(lead))
 
 
 _UNNAMED_SUBJECT_RE = re.compile(r"^(?:\w+ ){0,3}(?:производител|компани|предприяти|завод|сеть|бренд|стартап)\w*")
@@ -186,14 +213,17 @@ def parse_rules(ctx: Context, raw: dict, extractor: Extractor) -> list[dict]:
                              location=None, attributes=doc.meta.get("attributes", {}),
                              origin_key=doc.meta.get("origin_url")))
             continue
-        if not supported_claim(doc.title, ev.type, ev.quote):
+        if not _article_supports_claim(doc, ev.type, ev.quote):
             continue
         polarity = ctx.catalog.polarity(ev.type)
         context = ev.quote if polarity == "sales" else text
         cands = rule_candidates(ev, context, polarity)
         name, role = cands[0] if cands else (None, "subject")
+        if (polarity == "sales" and ev.type != "INDUSTRY_SUPPORT" and not name
+                and doc.source in ARTICLE_FEEDS and doc.meta.get("content_scope") == "article"):
+            continue
         brand = False
-        if doc.source in PRESS_FEEDS:
+        if doc.source in PRESS_FEEDS or doc.source == "tavily":
             supported, name = development_evidence(ev.type, ev.quote, name if ev.company_name else None)
             if not supported:
                 # пресс-релиз о безымянном субъекте («производитель … расширяет производство»): единственный
@@ -241,6 +271,8 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
     doc = _doc(raw)
     provider = getattr(ctx.llm, "provider", "llm")
     key = f"llm:{PROMPT_VERSION}:{provider}:{ctx.llm.model}:{raw['id']}"
+    if doc.source in ARTICLE_FEEDS and doc.meta.get("content_scope") == "article":
+        key += ":" + short_hash(doc.text)
     cached = ctx.store.cache_get(key, ttl=30 * 86_400)
     if cached is None:
         catalog = {t: s.label for t, s in ctx.catalog.specs.items() if s.patterns}
@@ -266,7 +298,7 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
         etype = e["event_type"]
         if spec and spec.refine and spec.refine[0].search(norm(e["quote"])):
             etype = spec.refine[1]
-        if not supported_claim(doc.title, etype, e["quote"]):
+        if not _article_supports_claim(doc, etype, e["quote"]):
             continue
         if etype == "CAPITAL_INVESTMENT" and not any(
             pattern.search(norm(e["quote"])) for pattern in ctx.catalog.specs[etype].patterns
@@ -276,7 +308,7 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
         if not plausible_company(name):  # СМИ или обычная фраза — не участник события
             ctx.count("llm_implausible_actor_dropped")
             continue
-        if doc.source in PRESS_FEEDS:
+        if doc.source in PRESS_FEEDS or doc.source == "tavily":
             supported, actor = development_evidence(etype, e["quote"], name)
             if not supported:
                 continue
@@ -302,6 +334,29 @@ LLM_ERROR_TEXT = {
 }
 
 
+def _enrich_rss(ctx, raw, extractor):
+    if not ctx.online or raw["source"] not in ARTICLE_FEEDS or raw["source_type"] != "news" or len(raw["text"] or "") > 180:
+        return raw
+    doc = _doc(raw)
+    if doc.meta.get("content_scope") == "article" or doc.meta.get("event_type") or not any(
+        ctx.catalog.polarity(event.type) == "sales" and supported_claim(doc.title, event.type, event.quote)
+        for event in extractor.extract(doc)
+    ):
+        return raw
+    try:
+        article = read_article(doc)
+    except (OSError, ValueError) as exc:
+        ctx.count("rss_article_unavailable")
+        log.info("Полный текст %s недоступен (%s), использован RSS", raw["id"], type(exc).__name__)
+        return raw
+    if not article:
+        ctx.count("rss_article_unavailable")
+        return raw
+    origin, text = article
+    ctx.count("rss_article_enriched")
+    return {**raw, "text": text, "meta": json.dumps({**doc.meta, "origin_url": origin, "content_scope": "article"})}
+
+
 def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict], dict]:
     """События документа и исход разбора для raw_news.
 
@@ -310,10 +365,16 @@ def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict]
     if raw["source"] == "sozd":
         return [], {"parser_used": "structured", "outcome_code": "legislative_context",
                     "note": "Стадия законопроекта сохранена для отраслевого мониторинга"}
+    if _doc(raw).meta.get("observation"):
+        return [], {"parser_used": "structured", "outcome_code": "structured_observation",
+                    "note": "Наблюдение сохранено для проверки, подтверждённое событие компании пока отсутствует"}
     structured = '"event_type"' in (raw["meta"] or "")
     if structured:
         rows = parse_rules(ctx, raw, extractor)
         return rows, {"parser_used": "structured", "outcome_code": "events" if rows else "no_events"}
+    if raw["source_type"] == "news" and len(raw["text"] or "") <= 180 and _sports_signing(raw["title"] or ""):
+        return [], {"parser_used": "rules", "outcome_code": "no_events",
+                    "note": "Спортивный контракт без признаков деловой сделки"}
     if not ctx.llm:
         rows = parse_rules(ctx, raw, extractor)
         return rows, {"parser_used": "rules", "outcome_code": "events" if rows else "no_events",
@@ -358,16 +419,53 @@ def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict]
 
 def run(ctx: Context, limit: int = 500) -> int:
     extractor = Extractor(ctx.catalog)
-    raws = ctx.store.rows("SELECT * FROM raw_news WHERE status='new' ORDER BY fetched_at, rowid LIMIT ?", (limit,))
+    # Старейший документ сохраняет свой слот. Большая выгрузка реестра не занимает места,
+    # зарезервированные под свежие новости, в том числе публикации издателей и ведомств.
+    raws = ctx.store.rows("""
+        WITH oldest AS (
+            SELECT rowid seq FROM raw_news WHERE status='new' ORDER BY fetched_at,rowid LIMIT 1
+        ), news AS (
+            SELECT rowid seq FROM raw_news
+            WHERE status='new' AND rowid<>(SELECT seq FROM oldest) AND source<>'sozd'
+              AND ((source_type IN ('company_press','government') AND fetched_at>=datetime('now','-7 days'))
+                OR (source_type='news' AND fetched_at>=datetime('now','-24 hours')))
+            ORDER BY (source_type='news'),fetched_at,rowid LIMIT ?
+        )
+        SELECT r.* FROM raw_news r WHERE status='new'
+        ORDER BY CASE
+            WHEN r.rowid=(SELECT seq FROM oldest) THEN 0
+            WHEN r.rowid IN (SELECT seq FROM news) THEN 1
+            WHEN r.source_type IN ('registry','procurement','vacancies') THEN 2
+            WHEN r.fetched_at>=datetime('now','-7 days') AND r.source_type IN ('company_press','government') THEN 3
+            WHEN r.fetched_at>=datetime('now','-24 hours') THEN 4 ELSE 5 END,
+            r.fetched_at,r.rowid LIMIT ?
+    """, (limit // 2, limit))
     def read(raw):
         try:
-            return parse_one(ctx, raw, extractor)
+            article = _enrich_rss(ctx, raw, extractor)
+            rows, outcome = parse_one(ctx, article, extractor)
+            if article is not raw:
+                outcome.update(text=article["text"], meta=article["meta"])
+            return rows, outcome
         finally:
             ctx.store.close_reader()
 
     provider = getattr(ctx.llm, "provider", None)
     workers = ctx.settings["llm"].get("local_workers", 1) if provider == "local" else ctx.settings["pipeline"]["workers"]
-    for raw, result in zip(raws, prepare(raws, read, workers)):
+    def results():
+        fast, text = [], []
+        for raw in raws:
+            direct = raw["source"] == "sozd" or any(field in (raw["meta"] or "") for field in ('"event_type"', '"observation"'))
+            (fast if direct else text).append(raw)
+        for raw in fast:
+            try:
+                yield raw, read(raw)
+            except Exception as exc:
+                yield raw, exc
+        if text:
+            yield from zip(text, prepare(text, read, workers))
+
+    for raw, result in results():
         try:
             if isinstance(result, Exception):
                 raise result

@@ -49,7 +49,10 @@ verification:
       registry: 0.98
     CAPITAL_SPLIT:
       registry: 0.98
-  source_groups: {}
+  source_groups:
+    zakupki: eis
+    tenderguru: eis
+    sprosradar: eis
   max_event_age_days: 365
 notify:
   jsonl_path: output/stream.jsonl

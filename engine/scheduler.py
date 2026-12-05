@@ -48,10 +48,11 @@ class Scheduler:
     def __init__(self, ctx: Context, jobs: list[Job] | None = None) -> None:
         self.ctx = ctx
         self.jobs = jobs or default_jobs()
-        self.lock = threading.RLock()  # одна стадия за раз: фоновый цикл и ручной ingest из API не пересекаются
+        self.lock = threading.RLock()  # сериализация downstream-стадий и ручного ingest
+        self.parser_lock = threading.RLock()  # один разбор; downstream может читать уже сохранённые события
 
     def run_job(self, job: Job) -> int:
-        with self.lock:
+        with (self.parser_lock if job.name == "parser" else self.lock):
             return self._run_job(job)
 
     def _run_job(self, job: Job) -> int:
@@ -102,9 +103,11 @@ class Scheduler:
             sources = list(self.ctx.sources)
             jobs.remove(collector_job)
         pending = {}
+        parse_task = None
         analysis = None
         next_analysis = 0
-        with ThreadPoolExecutor(max_workers=self.ctx.settings["pipeline"]["workers"]) as pool:
+        with ThreadPoolExecutor(max_workers=self.ctx.settings["pipeline"]["workers"]) as pool, \
+                ThreadPoolExecutor(max_workers=1, thread_name_prefix="parser") as parsing:
             while not stop.is_set():
                 now = time.time()
                 deadlines = []
@@ -138,6 +141,16 @@ class Scheduler:
                         else:
                             deadlines.append(due - now)
                 for job in jobs:
+                    if job.name == "parser":
+                        if parse_task is not None and parse_task.done():
+                            count = parse_task.result()
+                            log.info("Scheduler %s: %d записей, ошибок %d", job.name, count, job.errors)
+                            job.next_at = time.monotonic() + (0 if job.limit and count >= job.limit else job.interval)
+                            parse_task = None
+                        if parse_task is None and time.monotonic() >= job.next_at and not stop.is_set():
+                            parse_task = parsing.submit(self.run_job, job)
+                        deadlines.append(0.5 if parse_task is not None else job.next_at - time.monotonic())
+                        continue
                     if time.monotonic() >= job.next_at and not stop.is_set():
                         self.ctx.store.set_state("scheduler", {"heartbeat":time.time(), "stage":job.name})
                         count = self.run_job(job)

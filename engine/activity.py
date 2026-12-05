@@ -1,5 +1,6 @@
 """Когорты входных документов и полученных из них событий, правил и рекомендаций."""
 
+import json
 from datetime import datetime, timezone
 from itertools import pairwise
 
@@ -30,7 +31,13 @@ def _scoped(period, group, cycle):
         raise ValueError("Неизвестный период или тип источника")
     industry = ",".join(f"'{source}'" for source in INDUSTRY_MEDIA)
     selection = f"""WITH docs AS (
-        SELECT r.id,r.source,r.outcome_code,r.parser_used,CASE
+        SELECT r.id,r.source,r.outcome_code,r.parser_used,r.status,
+            CASE WHEN r.source_type IN ('company_press','government','news')
+                   AND (NOT json_valid(r.meta) OR json_extract(r.meta,'$.content_scope') IS NOT 'listing')
+                   AND length(trim(COALESCE(r.text,''))) >= 800 THEN 1 ELSE 0 END AS substantial_text,
+            CASE WHEN r.source_type IN ('company_press','government','news')
+                   AND trim(COALESCE(r.text,''))='' THEN 1 ELSE 0 END AS title_only,
+            CASE
             WHEN r.source='fns_debt' THEN 'fns_debt'
             WHEN r.source IN ({industry}) THEN 'industry'
             WHEN r.source_type='news' THEN 'media'
@@ -83,7 +90,12 @@ def activity_report(store, catalog, period="all", group=""):
         }
         return grouped, q("SELECT " + sql)[0]
 
-    doc_sql = "COUNT(*) documents, COUNT(CASE WHEN outcome_code IN ('no_events','llm_failed_no_events','parser_error') THEN 1 END) documents_without_events FROM scope"
+    doc_sql = """
+        COUNT(*) documents, COALESCE(SUM(substantial_text),0) substantial_text,
+        COALESCE(SUM(title_only),0) title_only, COUNT(CASE WHEN status='new' THEN 1 END) queued,
+        COUNT(CASE WHEN outcome_code IN ('no_events','llm_failed_no_events','parser_error') THEN 1 END)
+            documents_without_events FROM scope
+    """
     event_sql = _event_counts(risk_sql) + " FROM events"
     signal_sql = """
         COUNT(CASE WHEN kind='product' AND status='active' AND is_valid=1 THEN 1 END) product_triggers,
@@ -124,6 +136,32 @@ def activity_report(store, catalog, period="all", group=""):
     ):
         sources[row["source"]]["parsers"][row["parser"]] = row["n"]
 
+    health = {}
+    for row in store.rows(
+        "SELECT source,state FROM source_state WHERE source LIKE 'poll:%' OR source='integration:dadata'"
+    ):
+        state = json.loads(row["state"])
+        safe = {
+            key: state.get(key)
+            for key in ("status", "last_success", "error", "documents")
+        }
+        health[row["source"].split(":", 1)[1]] = safe
+    for name in (
+        "tavily",
+        "tenderguru",
+        "fns_support",
+        "sprosradar",
+        "export67",
+        "dadata",
+    ):
+        health.setdefault(
+            name,
+            {
+                "status": "configured"
+                if name in {"sprosradar", "export67"}
+                else "disabled"
+            },
+        )
     losses = q(f"""SELECT audit_reason reason,COUNT(*) total FROM events
         WHERE event_type NOT IN ({risk_sql}) AND audit_reason IS NOT NULL
           AND audit_reason NOT IN ('valid','triggered','mapped','industry_group')
@@ -148,6 +186,7 @@ def activity_report(store, catalog, period="all", group=""):
         if last
         else {},
         "summary": summary,
+        "health": health,
         "sources": list(sources.values()),
         "product_losses": losses,
         "scores": {

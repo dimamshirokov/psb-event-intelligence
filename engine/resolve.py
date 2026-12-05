@@ -304,8 +304,10 @@ class Resolver:
                 if company:
                     self.refresh()
                     return [company["inn"]], [note]
-                if codes[-1] == "company_ambiguous" and self.discovery is not None:
-                    # тёзки: ограниченный углублённый поиск по признакам публикации (ТЗ, 8.1)
+                grounded_sales = (polarity == "sales" and attrs.get("actor_grounded")
+                                  and norm_company(cand) == norm_company(ev.company_name or ""))
+                if self.discovery is not None and (codes[-1] == "company_ambiguous"
+                                                     or codes[-1] == "company_unknown" and grounded_sales):
                     aliases = (ev.company_name,) if ev.company_name and ev.company_name != cand else ()
                     found = self.discovery.discover(cand, text, "object" if cand in defendants else "subject", aliases)
                     notes.append(found["reason"])

@@ -8,6 +8,7 @@ from urllib.parse import urljoin, urlsplit
 
 from ..models import Document
 from .base import Source, http_request
+from .news_window import in_news_window, news_window
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +34,8 @@ PRESS_FEEDS = {
         "news__detail__text",
         "company_press",
     ),
+    "export67": ("https://export67.com/novosti/", "news__item", "news__title", "news__date",
+                 "b-editor", "b-editor", "company_press"),
     "mineconomy": (
         "https://economy.gov.ru/material/news/",
         "e-news__item",
@@ -42,6 +45,13 @@ PRESS_FEEDS = {
         "e-material__content",
         "government",
     ),
+}
+PRESS_ARCHIVES = {
+    "corpmsp": "?PAGEN_2={page}",
+    "frp": "?PAGEN_1={page}",
+    "my_business": "?PAGEN_1={page}",
+    "mineconomy": "/widget/all/news/?page={page}&tags=",
+    "export67": "page/{page}/",
 }
 
 _MONTHS = [
@@ -98,7 +108,7 @@ class PressPage(HTMLParser):
                 self.handle_data("\n")
             return
         self.depth += 1
-        if tag in {"script", "style"} and self.skip_depth is None:
+        if (tag in {"script", "style"} or classes.intersection({"t-box-info"})) and self.skip_depth is None:
             self.skip_depth = self.depth
         if self.skip_depth:
             return
@@ -149,11 +159,12 @@ def date_iso(text):
 
 
 class DevelopmentNewsSource(Source):
-    def __init__(self, name, limit=8, http=http_request, archive_pages=1):
+    def __init__(self, name, limit=8, http=http_request, archive_pages=1, window_days=30):
         self.name = name
         self.limit = limit
         self.http = http
         self.archive_pages = archive_pages
+        self.window_days = window_days
 
     def fetch(self, store):
         base, card_class, title, day, summary, body, source_type = PRESS_FEEDS[
@@ -162,44 +173,49 @@ class DevelopmentNewsSource(Source):
         selectors = {"title": title, "date": day}
         if summary:
             selectors["text"] = summary
-        cards = []
+        start, end = news_window(self.window_days)
+        base_url = urlsplit(base)
+        candidates = {}
         for page in range(1, self.archive_pages + 1):
             listing = PressPage(card_class, selectors)
-            address = base if page == 1 else f"{base}?PAGEN_2={page}"
-            listing.feed(self.http(address, timeout=10, retries=1).decode("utf-8"))
-            cards.extend(listing.normalized())
-        if not cards:
-            raise ValueError(f"{self.name}: структура списка новостей изменилась")
+            address = base if page == 1 else urljoin(base, PRESS_ARCHIVES[self.name].format(page=page))
+            try:
+                listing.feed(self.http(address, timeout=10, retries=1).decode("utf-8"))
+            except (OSError, UnicodeError) as exc:
+                if page == 1:
+                    raise
+                log.warning("%s: страница архива %d недоступна (%s)", self.name, page, type(exc).__name__)
+                break
+            dates = []
+            for card in listing.normalized():
+                url = urljoin(base, card.get("url", ""))
+                parsed = urlsplit(url)
+                if (parsed.scheme != "https" or parsed.netloc != base_url.netloc
+                        or not parsed.path.startswith(base_url.path) or url == base):
+                    continue
+                try:
+                    published = date_iso(card.get("date", ""))
+                except ValueError:
+                    continue
+                if not published or not card.get("title"):
+                    continue
+                dates.append(published)
+                if in_news_window(published, start, end):
+                    candidates.setdefault(url, (card, published))
+            if not dates and page == 1:
+                raise ValueError(f"{self.name}: в ленте нет карточек с датой и ссылкой")
+            if not dates or max(dates) < start.isoformat():
+                break
         known = store.get_state(self.name).get("urls", {})
+        checked = {url: published for url, published in known.items() if in_news_window(published, start, end)}
         docs = []
-        checked = {}
         attempted = 0
-        visited = set()
-        for card in cards:
-            url = urljoin(base, card.get("url", ""))
-            parsed = urlsplit(url)
-            if (
-                parsed.scheme != "https"
-                or parsed.netloc != urlsplit(base).netloc
-                or not parsed.path.startswith(urlsplit(base).path)
-                or url == base
-            ):
+        for url, (card, published) in candidates.items():
+            if url in checked:
                 continue
             if attempted >= self.limit:
                 break
-            if url in visited:
-                continue
-            visited.add(url)
-            try:
-                published = date_iso(card.get("date", ""))
-            except ValueError:
-                continue
-            if not published or not card.get("title"):
-                continue
             attempted += 1
-            if url in known:
-                checked[url] = known[url]
-                continue
             text = card.get("text", "")
             full = bool(body)
             if full:
@@ -238,12 +254,10 @@ class DevelopmentNewsSource(Source):
                 )
             )
             checked[url] = published
-        if not attempted:
-            raise ValueError(f"{self.name}: в ленте нет карточек с датой и ссылкой")
-        if not checked:
+        if attempted and not checked:
             raise ValueError(f"{self.name}: доступны карточки, но нет текста статей")
         store.set_state(
             self.name,
-            {"urls": checked, "unavailable_articles": attempted - len(checked)},
+            {"urls": checked, "unavailable_articles": attempted - len(docs)},
         )
         return docs

@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from .regions import regions_in
 from .resolve import name_variants
+from .sources.dadata import DaData
 from .textutil import norm, norm_company, region_mentioned
 
 log = logging.getLogger("engine.discovery")
@@ -77,6 +78,7 @@ class CompanyDiscovery:
                  activity_okved: dict | None = None) -> None:
         self.store = store
         self.fns = fns
+        self.dadata = DaData(store)
         self.llm = llm
         self.max_candidates = max_candidates
         self.ttl_days = ttl_days
@@ -101,6 +103,19 @@ class CompanyDiscovery:
         rows = self.fns.egrul_search(name, region)["rows"] if region else self.fns.egrul_search(name)["rows"]
         exact = [r for r in rows if not r.get("end_date") and r.get("kind") != "fl"
                  and ({norm_company(r["name"]), norm_company(r.get("full_name") or "")} & variants)]
+        if len(exact) < self.max_candidates and self.dadata.key:
+            known = {row["inn"] for row in exact}
+            for candidate in self.dadata.suggest(name, self.max_candidates):
+                inn = candidate["inn"]
+                proposed_names = {norm_company(candidate.get(key) or "") for key in ("name", "full_name")}
+                if inn in known or not proposed_names.intersection(variants):
+                    continue
+                verified = next((row for row in self.fns.egrul_search(inn)["rows"]
+                                 if row["inn"] == inn and not row.get("end_date") and
+                                 ({norm_company(row["name"]), norm_company(row.get("full_name") or "")} & variants)), None)
+                if verified:
+                    exact.append(verified)
+                    known.add(inn)
         return exact[: self.max_candidates]
 
     def _profile(self, row: dict) -> dict:
@@ -222,7 +237,8 @@ class CompanyDiscovery:
                  "brand": name, "publication": text[:2000],
                  "candidates": [{k: c[k] for k in ("inn", "name", "region", "okved", "features")} for c in scored]}
         try:
-            answer = self.llm.interpret(facts)
+            method = getattr(self.llm, "identify", None) or self.llm.interpret
+            answer = method(facts)
         except Exception as exc:
             log.info("Company Discovery: LLM недоступна (%s)", getattr(exc, "code", type(exc).__name__))
             return None

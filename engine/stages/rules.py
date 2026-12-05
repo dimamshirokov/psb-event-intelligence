@@ -85,6 +85,9 @@ def apply(ctx: Context, rules: Rules, ev: dict, company: dict | None = None) -> 
     candidates = rules.triggers.get(ev["event_type"], [])
     for name in candidates:
         det = (rules.details.get(ev["event_type"]) or {}).get(name) or {}
+        if ev["source"] == "tenderguru" and det.get("id") == "P-CONTRACT-SAVE":
+            unmet.append({"rule": det["id"], "trigger": name, "condition": "В контракте нет подтверждения свободной ликвидности"})
+            continue
         failed = rules.failed_condition(det.get("when") or {}, ev, c)
         if failed:
             unmet.append({"rule": det.get("id") or name, "trigger": name, "condition": failed})

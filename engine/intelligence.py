@@ -88,6 +88,10 @@ def explain(ctx, inn):
     provider = provider if isinstance(provider, str) else "llm"
     ok = True
     for rec in recommendations(ctx.store, inn):
+        if rec["kind"] == "risk" and rec["evidence"] and all(
+            fact["source"] == "fns_debt" for fact in rec["evidence"]
+        ):
+            continue  # У выгрузки ФНС уже есть сумма, дата и типовое действие.
         if rec["analysis"] == "llm" and rec.get("analysis_provider") == provider:
             continue
         evidence = rec["evidence"][:10]
@@ -164,8 +168,9 @@ def interpret_pending(ctx):
                 )
                 ctx.store.set_state("rank_backend", {"provider": backend})
         rows = ctx.store.rows(
-            "SELECT inn,version FROM interpretation_queue WHERE next_at<=? "
-            "ORDER BY priority DESC,inn LIMIT ?",
+            "SELECT q.inn,q.version FROM interpretation_queue q WHERE q.next_at<=? "
+            "ORDER BY EXISTS (SELECT 1 FROM triggers t WHERE t.inn=q.inn AND t.kind='product' "
+            "AND t.status='active') DESC,q.priority DESC,q.inn LIMIT ?",
             (time.time(), ctx.settings["llm"]["companies_per_poll"]),
         )
         for row in rows:

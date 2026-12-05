@@ -4,21 +4,22 @@ import html
 import json
 import re
 import time
-from datetime import datetime
 from urllib.parse import urlencode, urlsplit
 
 from ..models import Document
 from ..textutil import norm_company
 from .base import http_get
+from .news_window import in_news_window, news_window
 
 
 class CompanyNewsSource:
     name = "rbc_company"
 
-    def __init__(self, inn=None, revisit_days=7, http=http_get):
+    def __init__(self, inn=None, revisit_days=7, http=http_get, window_days=30):
         self.inn = inn
         self.revisit_days = revisit_days
         self.http = http
+        self.window_days = window_days
 
     def fetch(self, store):
         inn = self.inn
@@ -45,6 +46,7 @@ class CompanyNewsSource:
         if not isinstance(items, list):
             raise ValueError("Неизвестный формат ответа редакционного поиска РБК")
         documents = []
+        start, end = news_window(self.window_days)
         for item in items[:20]:
             url = item.get("fronturl") or ""
             parsed = urlsplit(url)
@@ -62,9 +64,7 @@ class CompanyNewsSource:
             if f" {inn} " not in text and (len(name) < 4 or f" {name} " not in text):
                 continue
             published = item.get("publish_date") or ""
-            try:
-                datetime.fromisoformat(published)
-            except ValueError:
+            if not in_news_window(published, start, end):
                 continue
             # Поисковый запрос не служит доказательством принадлежности события компании.
             documents.append(

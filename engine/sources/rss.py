@@ -5,12 +5,38 @@ import html
 import re
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 from ..models import Document, now_iso
 from ..store import Store
 from .base import Source, http_get
+from .news_window import in_news_window, news_window
+from .press import PressPage
+from .tavily import read_publisher
 
 _TAG_RE = re.compile(r"<[^>]+>")
+ARTICLE_FEEDS = {
+    "agroinvestor": ("agroinvestor.ru", "article__body"),
+    "cnews": ("cnews.ru", "news_container"),
+}
+
+
+def read_article(doc):
+    domain, selector = ARTICLE_FEEDS[doc.source]
+    hosts = {domain, "www." + domain}
+    if not urlsplit(doc.url).path.strip("/"):
+        return None
+    origin, html = read_publisher(doc.url, hosts)
+    parser = PressPage(None, {"title": "h1", "text": selector})
+    parser.feed(html)
+    cells = list(parser.normalized())
+    title = " ".join(row["title"] for row in cells if row.get("title"))
+    if not title or " ".join(doc.title.casefold().split()) not in " ".join(title.casefold().split()):
+        return None
+    # Сохраняем границы абзацев, чтобы подпись к фото не склеивалась с началом события.
+    blocks = (line for row in parser.cards for line in "".join(row.get("text", [])).splitlines())
+    text = "\n".join(" ".join(line.split()) for line in blocks if line.strip())[:12_000]
+    return (origin, text) if len(text) >= max(160, 2 * len(doc.text)) else None
 
 
 def _local(tag: str) -> str:
@@ -44,11 +70,15 @@ def parse_rss(raw: bytes, source: str) -> list[Document]:
 
 
 class RssSource(Source):
-    def __init__(self, name: str, url: str, limit: int | None = None) -> None:
+    def __init__(self, name: str, url: str, limit: int | None = None, window_days: int = 30) -> None:
         self.name = name
         self.url = url
         self.limit = limit
+        self.window_days = window_days
 
     def fetch(self, store: Store) -> list[Document]:
         # повторные элементы ленты отсекает store.add_document по хэшу документа
-        return parse_rss(http_get(self.url), self.name)[:self.limit]
+        start, end = news_window(self.window_days)
+        docs = parse_rss(http_get(self.url), self.name)
+        return [doc for doc in docs if not doc.meta.get("publication_date_unknown")
+                and in_news_window(doc.published_at, start, end)][:self.limit]

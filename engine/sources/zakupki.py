@@ -24,6 +24,7 @@ from ..models import Document, now_iso
 from ..store import Store
 from ..textutil import inn_is_valid
 from .base import RateLimiter, Source, http_request
+from .integration import SourceUnavailable
 
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "https://zakupki.gov.ru"
@@ -111,7 +112,7 @@ class ZakupkiContractsSource(Source):
         body = self.http(url, cafile=self.cafile, limiter=self.limiter, timeout=60)
         if body[:200].lstrip().lower().startswith(b"<!doctype html") and "не робот".encode() in body[:2000]:
             # ЕИС включил антибот-проверку (proof-of-work в браузере). Обходить её не будем.
-            raise RuntimeError("ЕИС отвечает страницей «Проверяем, что вы не робот» — антибот, опрос пропущен")
+            raise SourceUnavailable("blocked_access", "access_check")
         return body
 
     def fetch(self, store: Store) -> list[Document]:

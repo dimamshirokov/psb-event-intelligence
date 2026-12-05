@@ -61,20 +61,29 @@ def run(ctx: Context, limit=None, sources=None, scheduled=False, collection_id=N
     for src, result in zip(sources, results):
         key = "poll:" + src.name
         if isinstance(result, Exception):
-            failures = ctx.store.get_state(key).get("failures", 0) + 1
+            error = getattr(result, "code", type(result).__name__)
+            status = getattr(result, "status", None)
+            status = status if isinstance(status, str) else "degraded"
+            error = error if isinstance(error, str) else f"http_{error}"
+            prior = ctx.store.get_state(key)
+            failures = prior.get("failures", 0) + 1
             delay = min(ctx.settings["scheduler"]["retry_max_seconds"], 30 * 2 ** min(failures - 1, 10))
             with ctx.store.transaction():
-                ctx.store.set_state(key, {"next_at": time.time() + delay, "failures": failures, "error": type(result).__name__})
-                _record_collection(ctx.store, collection_id, started, src.name, {"error": type(result).__name__})
+                ctx.store.set_state(key, {"next_at": time.time() + delay, "failures": failures, "error": error, "status": status, "last_success": prior.get("last_success")})
+                _record_collection(ctx.store, collection_id, started, src.name, {"error": error, "status": status})
             ctx.count("source_errors_" + src.name)
-            log.warning("Источник %s: %s", src.name, type(result).__name__)
+            log.warning("Источник %s: %s", src.name, error)
             continue
         docs, states = result
         with ctx.store.transaction():
             added = sum(ctx.store.add_raw(d, collection_id=collection_id) for d in docs)
             for name, state in states.items():
                 ctx.store.set_state(name, state)
-            ctx.store.set_state(key, {"next_at": time.time() + getattr(src, "interval", 0), "documents": len(docs)})
+            observed = states.get(src.name, {})
+            status = observed.get("status", "live_verified")
+            last_success = time.time() if status == "live_verified" else ctx.store.get_state(key).get("last_success")
+            ctx.store.set_state(key, {"next_at": time.time() + getattr(src, "interval", 0), "documents": len(docs),
+                                      "status": status, "last_success": last_success, "error": observed.get("error")})
             _record_collection(ctx.store, collection_id, started, src.name, {"received": len(docs), "new": added})
         total += added
         ctx.count("raw_fetched", len(docs))

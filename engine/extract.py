@@ -97,12 +97,16 @@ _COORDINATED_COMPANY = re.compile(
     r"[»\"”]\s+и\s+(?:ООО|АО|ПАО|ИП|ЗАО|НАО)\s+[«\"“]([^»\"”]+)[»\"”]",
     re.IGNORECASE,
 )
+_PLANT_OPENING = re.compile(
+    r'^\s*на (?:предприятии|заводе|фабрике|площадке)\s+[«"“]([^»"”]{2,100})[»"”]'
+    r'\s+(?:торжественно\s+)?(?:открыли|запустили)\b', re.IGNORECASE,
+)
 
 _REFERENCE = re.compile(r'(?:контракт|договор|дело|закупк)[а-я]*\s*№\s*([а-яa-z0-9/-]+)')
 
 
 def subject_name(quote: str) -> str | None:
-    match = _COMPANY_SUBJECT.match(quote)
+    match = _COMPANY_SUBJECT.match(quote) or _PLANT_OPENING.match(quote)
     if match:
         return match[1]
     if len(parts := _sentences(quote)) == 2 and _CONTINUING_SUBJECT.match(parts[1]):
@@ -197,6 +201,13 @@ class Extractor:
             if spec.type == "BRANCH_OPENING":
                 matches = [sentence for sentence in matches if current_expansion_evidence(sentence, doc.published_at)
                            and not re.search(r"исполнительн\w* производств|производств\w* (?:о взыскан|по делу)|фссп откр\w* производств", norm(sentence))]
+                if doc.meta.get("content_scope") == "article" and (headline_actor := subject_name(doc.title)):
+                    # Короткий бренд из заголовка уточняется названием площадки из текста.
+                    brand = norm_company(headline_actor) + " "
+                    plants = {norm_company(m[1]) for sentence in matches
+                              if (m := _PLANT_OPENING.match(sentence)) and norm_company(m[1]).startswith(brand)}
+                    if len(plants) == 1:
+                        matches = [sentence for sentence in matches if sentence.rstrip(".") != doc.title.rstrip(".")]
             if doc.source in {"corpmsp", "frp"} and not spec.industry:
                 matches.sort(key=lambda sentence: not bool(find_org_names(sentence)))
             company_level = not spec.industry and spec.polarity == "sales"

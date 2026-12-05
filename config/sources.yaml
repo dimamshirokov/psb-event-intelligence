@@ -1,6 +1,7 @@
 _comment: Коннекторы. enabled=true — опрашиваются в `python -m engine live` / `watch`. Доступность проверена с macOS 04–05.12.2026,
   см. README «Источники».
 poll_interval_sec: 600
+news_window_days: 30
 sources:
 - name: zakupki
   kind: zakupki
@@ -122,12 +123,13 @@ sources:
   kind: development_news
   enabled: true
   per_poll: 20
-  pages_per_poll: 2
+  pages_per_poll: 6
   interval_seconds: 1800
 - name: frp
   kind: development_news
   enabled: true
   per_poll: 8
+  pages_per_poll: 6
   interval_seconds: 1800
 - name: work_russia
   kind: work_russia
@@ -140,9 +142,44 @@ sources:
   kind: development_news
   enabled: true
   per_poll: 6
+  pages_per_poll: 10
   interval_seconds: 1800
 - name: mineconomy
   kind: development_news
   enabled: true
   per_poll: 6
+  pages_per_poll: 6
   interval_seconds: 1800
+- name: sprosradar
+  kind: sprosradar
+  enabled: true
+  pages_per_poll: 2
+  interval_seconds: 3600
+- name: tenderguru
+  kind: tenderguru
+  enabled: false
+  pages_per_poll: 2
+  interval_seconds: 3600
+- name: fns_support
+  kind: fns_support
+  enabled: false
+  members_per_poll: 5
+  window_days: 45
+  interval_seconds: 3600
+- name: tavily
+  kind: tavily
+  enabled: false
+  per_poll: 3
+  daily_limit: 12
+  interval_seconds: 7200
+  tasks:
+  - {kind: event_discovery, query: "предприятие МСП запустило новый цех расширило производство поставки", domains: [corpmsp.ru, frprf.ru, mii.mosreg.ru]}
+  - {kind: event_discovery, query: "предприятие первая экспортная поставка новый рынок российский экспорт", domains: [exportcenter.ru, export67.com]}
+  - {kind: event_discovery, query: "малый бизнес запустил производство открыл точку продаж грант победитель", domains: [xn--90aifddrld7a.xn--p1ai, fasie.ru, invest.mosreg.ru]}
+  - {kind: industry_program, query: "открыт прием заявок на поддержку малого бизнеса программа условия", domains: [economy.gov.ru, corpmsp.ru, gisp.gov.ru]}
+- name: export67
+  kind: development_news
+  enabled: true
+  per_poll: 5
+  pages_per_poll: 2
+  interval_seconds: 3600

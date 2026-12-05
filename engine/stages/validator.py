@@ -96,8 +96,16 @@ class Validator:
         """Тот же ИНН и тип события в окне дедупликации (разные номера закупок/дел — разные события)."""
         out = []
         d0 = _day(row["event_date"])
-        for e in self.store.rows("SELECT * FROM company_events WHERE inn=? AND event_type=? AND status='validated'"
-                                 " AND id<>? ORDER BY created_at, rowid", (row["inn"], row["event_type"], row["id"])):
+        event_types = (row["event_type"],)
+        contracts = {"NEW_CONTRACT", "TENDER_WIN", "CONSTRUCTION_TENDER_WIN"}
+        signed = row["source_type"] == "procurement" and row["ref"] and row["event_type"] in contracts
+        if signed:
+            event_types = tuple(sorted(contracts))
+        marks = ",".join("?" for _ in event_types)
+        for e in self.store.rows(f"SELECT * FROM company_events WHERE inn=? AND event_type IN ({marks}) AND status='validated'"
+                                 " AND id<>? ORDER BY created_at, rowid", (row["inn"], *event_types, row["id"])):
+            if e["event_type"] != row["event_type"] and e["source_type"] != "procurement":
+                continue
             d1 = _day(e["event_date"])
             if d0 and d1 and abs((d0 - d1).days) > self.window:
                 continue

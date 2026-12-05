@@ -63,6 +63,28 @@ class WorkRussiaSource(Source):
                 candidates[inn] = company["name"]
         return candidates
 
+    def _snapshot(self, endpoint, inn):
+        page_size, max_pages = 100, 3
+        total = None
+        seen = {}
+        for page in range(max_pages):
+            reported, rows = self._vacancies(endpoint, limit=page_size, offset=page)
+            if total is None:
+                total = reported
+            if reported != total or total > page_size * max_pages:
+                return None
+            for vacancy in rows:
+                key = vacancy.get("id")
+                employer = vacancy.get("company") or {}
+                if not key or str(employer.get("inn")) != inn or employer.get("hr-agency") or key in seen:
+                    return None
+                seen[key] = (max(0, int(vacancy.get("work_places") or 0)), vacancy.get("vac_url"))
+            if len(seen) == total:
+                return seen
+            if len(rows) < page_size:
+                return None
+        return None
+
     def fetch(self, store):
         now = self.clock().replace(microsecond=0)
         state = store.get_state(self.name)
@@ -86,6 +108,7 @@ class WorkRussiaSource(Source):
         added = new[:new_slots]
         batch = due[: self.per_poll - len(added)] + added
         docs = []
+        incomplete = first_snapshots = 0
         for inn in batch:
             company = store.company(inn)
             if (
@@ -96,18 +119,20 @@ class WorkRussiaSource(Source):
                 seen.pop(inn, None)
                 continue
             endpoint = f"{API}/company/inn/{inn}"
-            count, records = self._vacancies(endpoint, limit=1)
-            vacancy = records[0] if records else {}
-            employer = vacancy.get("company") or {}
-            if count and (str(employer.get("inn")) != inn or employer.get("hr-agency")):
+            snapshot = self._snapshot(endpoint, inn)
+            if snapshot is None:
+                incomplete += 1
                 continue
+            count = len(snapshot)
             before = seen.get(inn)
-            seen[inn] = {"count": count, "observed_at": now.isoformat()}
-            if not before or count - before["count"] < max(
-                self.min_delta, before["count"] * self.min_growth
-            ):
+            seen[inn] = {"count": count, "observed_at": now.isoformat(), "complete": True,
+                         "vacancy_ids": sorted(snapshot), "work_places": sum(positions for positions, _ in snapshot.values())}
+            if not before or not before.get("complete"):
+                first_snapshots += 1
                 continue
-            url = vacancy.get("vac_url") or ""
+            if count - before["count"] < max(self.min_delta, before["count"] * self.min_growth):
+                continue
+            url = next((address for _, address in snapshot.values() if address), "")
             if (
                 urlsplit(url).scheme != "https"
                 or urlsplit(url).hostname != "trudvsem.ru"
@@ -144,6 +169,8 @@ class WorkRussiaSource(Source):
                 "companies": seen,
                 "checked": len(batch),
                 "eligible_in_sample": len(candidates),
+                "incomplete_snapshots": incomplete,
+                "insufficient_history": first_snapshots,
             },
         )
         return docs

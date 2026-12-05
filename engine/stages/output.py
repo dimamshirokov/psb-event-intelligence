@@ -8,6 +8,7 @@ import json
 import logging
 
 from ..models import now_iso, short_hash
+from ..notify import TelegramNotifier, WebhookNotifier
 from . import Context
 
 log = logging.getLogger("engine.output")
@@ -49,7 +50,10 @@ def emit(ctx: Context, event_id: str, record_type: str = "signal") -> dict | Non
     rec["recommendations"] = [r for r in recommendations(ctx.store, rec["inn"])
                               if any(f["id"] == event_id for f in r["evidence"])]
     ctx.count(f"records_{record_type}")
+    archived = ctx.store.rows("SELECT json_extract(meta,'$.backfill') backfill FROM raw_news WHERE id=?", (ev[0]["raw_id"],))
     for notify in ctx.notifiers:
+        if archived and archived[0]["backfill"] and isinstance(notify, (WebhookNotifier, TelegramNotifier)):
+            continue
         try:
             notify(rec)
         except Exception:  # один сломанный канал не останавливает остальные

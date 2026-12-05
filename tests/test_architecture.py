@@ -221,6 +221,16 @@ class ArchitectureTest(unittest.TestCase):
             ([ident], rec["priority"], "llm"),
         )
 
+    def test_fns_debt_keeps_rule_explanation_without_calling_model(self):
+        self.event("TAX_PROBLEM", "Задолженность по данным ФНС", "debt", source="fns_debt", amount=35000)
+        self.drain()
+        self.ctx.llm = Mock()
+        self.assertTrue(explain(self.ctx, INN))
+        self.ctx.llm.interpret.assert_not_called()
+        rec = recommendations(self.store, INN)[0]
+        self.assertEqual((rec["kind"], rec["analysis"]), ("risk", "rules"))
+        self.assertEqual(rec["evidence"][0]["source"], "fns_debt")
+
     def test_four_tasks_and_scheduler_restarts(self):
         barrier = threading.Barrier(4, timeout=4)
 

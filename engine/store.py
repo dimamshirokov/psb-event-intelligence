@@ -196,6 +196,7 @@ class Store:
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_companies_ogrn ON companies(ogrn) WHERE ogrn IS NOT NULL")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_companies_legal ON companies(norm_legal_name) WHERE norm_legal_name IS NOT NULL")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_raw_collection ON raw_news(collection_id) WHERE collection_id IS NOT NULL")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_raw_url ON raw_news(url)")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_raw ON company_events(raw_id)")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_reason ON company_events(reason_code)")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_pending_order ON company_events(created_at) WHERE status='pending'")
@@ -412,7 +413,8 @@ class Store:
             db.execute("DELETE FROM triggers")
             db.execute("DELETE FROM company_events")
             return db.execute("UPDATE raw_news SET status='new', n_events=NULL, note=NULL, outcome_code=NULL,"
-                              " parser_used=NULL, llm_error=NULL, processed_at=NULL").rowcount
+                              " parser_used=NULL, llm_error=NULL, processed_at=NULL,"
+                              " meta=json_set(CASE WHEN json_valid(meta) THEN meta ELSE '{}' END,'$.backfill',1)").rowcount
         return self._write(go)
 
     def migrate_legacy(self) -> int:
