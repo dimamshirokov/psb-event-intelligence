@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ПСБ · Event Intelligence</title>
+  <link rel="stylesheet" href="/workbench.css">
+</head>
+<body>
+  <a class="skip" href="#content">Перейти к содержимому</a>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="ПСБ. Исходный дашборд"><span class="brand-mark">ПСБ</span><span>Event Intelligence</span></a>
+    <div id="role-switch" class="role-switch"></div>
+    <nav id="navigation" aria-label="Разделы"></nav>
+    <a class="legacy" href="/">Исходный дашборд <span aria-hidden="true">↗</span></a>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span id="breadcrumb"></span><button class="button subtle" id="access" type="button">Доступ</button></header>
+    <main id="content" tabindex="-1">
+      <div class="heading"><h1 id="page-title"></h1><div id="actions" class="actions"></div></div>
+      <p id="notice" class="notice" role="status" hidden></p>
+      <div id="panel" aria-busy="true"><p class="empty">Загрузка данных…</p></div>
+    </main>
+  </div>
+  <dialog id="detail" aria-labelledby="dialog-title">
+    <div class="dialog-top"><h2 id="dialog-title"></h2><button class="button subtle" type="button" id="dialog-close">Закрыть</button></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <script type="module" src="/workbench.js"></script>
+</body>
+</html>

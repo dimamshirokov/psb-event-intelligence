@@ -332,6 +332,10 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
 .activity .loss-count { float: right; }
 .activity-note { color: var(--ink-2); margin: 8px 0; font-size: 12px; }
 @media (max-width: 700px) { .activity-grid { grid-template-columns: 1fr; } }
+.workbench-links{display:flex;gap:12px;flex-shrink:0;font-size:12px;align-items:center}
+.workbench-links a{color:inherit;text-underline-offset:3px}
+.workbench-links a:hover{text-decoration:underline}
+@media(max-width:850px){.top .ticker{display:none}.workbench-links{flex-wrap:wrap;justify-content:flex-end;gap:5px 10px}}
 </style>
 </head>
 <body>
@@ -342,6 +346,10 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
       <div><b>Event Intelligence</b><small>Движок событий МСП · кейс ПСБ</small></div>
     </div>
     <div class="ticker" aria-label="Документы по источникам"><div class="ticker-track" id="ticker"></div></div>
+    <nav class="workbench-links" aria-label="Рабочие места">
+      <a href="/manager/desk">АРМ менеджера</a>
+      <a href="/admin/overview">АРМ администратора</a>
+    </nav>
     <div class="live" id="live" role="status"><span class="dot"></span><span id="liveTxt">подключение…</span></div>
   </div>
 </header>
