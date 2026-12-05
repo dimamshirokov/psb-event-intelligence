@@ -385,6 +385,24 @@ data/registry/data-10112026-structure-12052026.zip` — 6 895 493 записи (
   и Next Best Action в досье компании. Баллы ранжировщика и 641 риск не меняются.
 - **Проверки на копиях базы**: `python -m benchmarks.reconcile_risks`, `python -m benchmarks.rerun_lost`.
 
+## PSB 2.0: открытые библиотеки, слабые сигналы, P1 (05.12.2026)
+
+Необязательные интеграции ставятся только в виртуальное окружение проекта:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt -r requirements-oss.txt
+.venv/bin/python -m unittest discover -s tests
+```
+
+- newsworker разбирает списки публикаций без RSS, Trafilatura — полный текст и дату статьи. Без библиотек работает прежний разбор. Подробно в `docs/oss-integrations.md`.
+- Тематический корпус слабых сигналов (`engine/weak_signals.py`) и ряды предприятий с River ADWIN (`engine/oss/drift.py`) описаны в `docs/weak-signals.md`.
+- Перекрёстные проверки гипотез настраиваются в `config/scenarios.yaml`.
+- Календарь контрактов и связи «заказчик → поставщик» (`engine/p1.py`) включаются флагом `event_intelligence.p1_preview`.
+- Административный API (`/api/admin/overview`, `/api/sources`) работает только с `PSB_ADMIN_TOKEN` в заголовке `X-PSB-Admin-Token`.
+- Замеры: `benchmarks/oss_compare.py`. Выборка для ручной разметки: `benchmarks/holdout.py`. Историческая проверка: `benchmarks/backtest.py`. Результаты в `docs/benchmark.md`.
+- BERTrend — эксперимент в отдельном окружении `.venv-bertrend` (`experiments/bertrend_shadow.py`), на рекомендации не влияет.
+
 ## Ограничения
 
 - **Новости дают мало МСП.** Федеральные и отраслевые СМИ пишут в основном о крупных компаниях:
