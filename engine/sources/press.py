@@ -113,7 +113,7 @@ class PressPage(HTMLParser):
         if self.skip_depth:
             return
         for role, selector in self.selectors.items():
-            if selector in classes or selector == tag:
+            if selector in classes or selector == tag or selector == attrs.get("itemprop"):
                 self.fields[role] = self.depth
                 self.cards[-1].setdefault(role, [])
         if tag == "a" and "title" in self.fields and attrs.get("href"):

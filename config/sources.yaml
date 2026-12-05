@@ -171,15 +171,53 @@ sources:
   enabled: false
   per_poll: 3
   daily_limit: 12
+  verification_domains: [corpmsp.ru, frprf.ru, fasie.ru, economy.gov.ru, zakupki.gov.ru, himgrad.ru, mb35.ru]
   interval_seconds: 7200
   tasks:
   - {kind: event_discovery, query: "предприятие МСП запустило новый цех расширило производство поставки", domains: [corpmsp.ru, frprf.ru, mii.mosreg.ru]}
   - {kind: event_discovery, query: "предприятие первая экспортная поставка новый рынок российский экспорт", domains: [exportcenter.ru, export67.com]}
   - {kind: event_discovery, query: "малый бизнес запустил производство открыл точку продаж грант победитель", domains: [xn--90aifddrld7a.xn--p1ai, fasie.ru, invest.mosreg.ru]}
   - {kind: industry_program, query: "открыт прием заявок на поддержку малого бизнеса программа условия", domains: [economy.gov.ru, corpmsp.ru, gisp.gov.ru]}
+  - {kind: trend_explore, query: "резиденты индустриальных парков Татарстан новый цех станки расширение производства", domains: [himgrad.ru, technopark-16.ru, corpmsp.ru]}
 - name: export67
   kind: development_news
   enabled: true
   per_poll: 5
   pages_per_poll: 2
   interval_seconds: 3600
+- name: fasie
+  kind: niche_html
+  enabled: true
+  url: https://fasie.ru/
+  article_path: /press/fund/[^/]+/
+  body: text
+  date: plane_date
+  region: Федеральный
+  niche: инновации
+  expected_events: [PUBLIC_FUNDING, INDUSTRY_SUPPORT, CAPITAL_INVESTMENT]
+  per_poll: 4
+  interval_seconds: 3600
+- name: mb35
+  kind: niche_html
+  enabled: true
+  url: https://mb35.ru/novosti/
+  article_path: /novosti/[^/]+/
+  body: newsSingle-main__text
+  date: newsSingle-top__date
+  region: Вологодская область
+  niche: региональные МСП
+  expected_events: [BRANCH_OPENING, NEW_SALES_CHANNEL, PUBLIC_FUNDING]
+  per_poll: 4
+  interval_seconds: 3600
+- name: technopark16
+  kind: niche_html
+  enabled: true
+  url: https://technopark-16.ru/news/
+  article_path: /news/[^/]+\.php
+  body: article__body
+  date: article__date
+  region: Татарстан
+  niche: индустриальные парки
+  expected_events: [BRANCH_OPENING, CAPITAL_INVESTMENT, EQUIPMENT_PURCHASE]
+  per_poll: 4
+  interval_seconds: 7200

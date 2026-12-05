@@ -68,8 +68,11 @@ pipeline:
 scheduler:
   stage_interval: 5
   retry_max_seconds: 3600
+event_intelligence:
+  p1_preview: false
 llm:
   provider: auto
+  screen_background_news: true
   # Провайдеры с единым контрактом ответа. Base URL, Model ID и ключи — только из окружения
   # (значения выдают организаторы; в репозитории их нет). Не настроенный провайдер пропускается.
   providers:

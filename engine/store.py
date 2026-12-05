@@ -11,6 +11,7 @@ from contextlib import contextmanager
 import json
 import logging
 import sqlite3
+from .event_intelligence import SCHEMA as INTELLIGENCE_SCHEMA, seed as seed_intelligence
 from .textutil import norm_company, region_mentioned
 import threading
 import time
@@ -134,6 +135,7 @@ def _connect(path: str) -> sqlite3.Connection:
     conn.create_function("normalize_name",1,norm_company,deterministic=True)
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+    conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 
@@ -206,6 +208,9 @@ class Store:
                             "WHERE status='validated' AND is_valid=1 AND inn IS NOT NULL AND ruled_at IS NULL")
 
             self.db.commit()
+            _retry(lambda: self.db.executescript(INTELLIGENCE_SCHEMA))
+            with self.db:
+                seed_intelligence(self.db)
 
     def close_reader(self):
         conn = getattr(self._local, "conn", None)
@@ -361,6 +366,9 @@ class Store:
         def go(db):
             db.execute("DELETE FROM recommendation_notes")
             db.execute("DELETE FROM interpretation_queue")
+            for table in ("verification_tasks", "hypothesis_history", "hypothesis_evidence", "hypotheses",
+                          "event_evidence", "trend_snapshots", "intelligence_queue"):
+                db.execute(f"DELETE FROM {table}")
             for t in ("raw_news", "company_events", "triggers", "source_state", "lookup_cache"):
                 db.execute(f"DELETE FROM {t}")
             db.execute("DELETE FROM companies WHERE COALESCE(origin,'registry') NOT LIKE 'registry%'")
@@ -412,6 +420,10 @@ class Store:
             db.execute("DELETE FROM interpretation_queue")
             db.execute("DELETE FROM triggers")
             db.execute("DELETE FROM company_events")
+            db.execute("DELETE FROM intelligence_queue")
+            db.execute("DELETE FROM hypothesis_evidence")
+            db.execute("UPDATE hypotheses SET state='needs_evidence',opportunity='needs_clarification',"
+                       "checks='{}',next_action='Ожидает повторной обработки'")
             return db.execute("UPDATE raw_news SET status='new', n_events=NULL, note=NULL, outcome_code=NULL,"
                               " parser_used=NULL, llm_error=NULL, processed_at=NULL,"
                               " meta=json_set(CASE WHEN json_valid(meta) THEN meta ELSE '{}' END,'$.backfill',1)").rowcount

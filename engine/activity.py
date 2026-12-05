@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from itertools import pairwise
 
 from .diagnostics import EVENT_REASONS
+from .event_intelligence import OBSERVATION_ONLY
 
 GROUPS = {
     "media": "СМИ",
@@ -77,9 +78,9 @@ def _event_counts(risk_sql):
 def activity_report(store, catalog, period="all", group=""):
     last = store.get_state("collection:last")
     base, params = _scoped(period, group, last)
-    risk = {key for key, spec in catalog.specs.items() if spec.polarity == "risk"}
-    risk_sql = ",".join(f":risk{i}" for i, _ in enumerate(sorted(risk)))
-    params.update({f"risk{i}": key for i, key in enumerate(sorted(risk))})
+    excluded = {key for key, spec in catalog.specs.items() if spec.polarity == "risk"} | OBSERVATION_ONLY
+    risk_sql = ",".join(f":risk{i}" for i, _ in enumerate(sorted(excluded)))
+    params.update({f"risk{i}": key for i, key in enumerate(sorted(excluded))})
 
     def q(sql):
         return store.rows(base + sql, params)
@@ -162,7 +163,7 @@ def activity_report(store, catalog, period="all", group=""):
                 else "disabled"
             },
         )
-    losses = q(f"""SELECT audit_reason reason,COUNT(*) total FROM events
+    losses = q(f"""SELECT audit_reason reason,COUNT(DISTINCT event_key) total,COUNT(*) rows FROM events
         WHERE event_type NOT IN ({risk_sql}) AND audit_reason IS NOT NULL
           AND audit_reason NOT IN ('valid','triggered','mapped','industry_group')
         GROUP BY 1 ORDER BY total DESC,reason""")

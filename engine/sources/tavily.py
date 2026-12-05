@@ -4,6 +4,7 @@ import ipaddress
 import os
 import re
 import socket
+import time
 from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urlunsplit
@@ -15,7 +16,8 @@ from urllib.request import (
     build_opener,
 )
 
-from ..models import Document
+from ..event_intelligence import verification_query
+from ..models import Document, short_hash
 from .base import LIMITER, USER_AGENT, Source, ssl_context
 from .integration import SourceUnavailable, request_json
 from .news_window import in_news_window, news_window
@@ -51,29 +53,37 @@ def public_url(value, hosts):
 class PublisherRedirect(HTTPRedirectHandler):
     max_redirections = 3
 
-    def __init__(self, hosts):
+    def __init__(self, hosts, allow=None):
         self.hosts = hosts
+        self.allow = allow
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return super().redirect_request(
-            req, fp, code, msg, headers, public_url(newurl, self.hosts)
-        )
+        target = public_url(newurl, self.hosts)
+        if self.allow and not self.allow(target):
+            raise ValueError("publisher redirect is outside the permitted paths")
+        return super().redirect_request(req, fp, code, msg, headers, target)
 
 
-def read_publisher(url, hosts):
+def read_publisher(url, hosts, *, content_types=("text/html",), allow=None, conditional=None, response_cache=None):
     url = public_url(url, hosts)
+    if allow and not allow(url):
+        raise ValueError("publisher URL is outside the permitted paths")
     LIMITER.wait(urlsplit(url).hostname)
     opener = build_opener(
-        ProxyHandler({}), HTTPSHandler(context=ssl_context()), PublisherRedirect(hosts)
+        ProxyHandler({}), HTTPSHandler(context=ssl_context()), PublisherRedirect(hosts, allow)
     )
     with opener.open(
-        Request(url, headers={"User-Agent": USER_AGENT}), timeout=10
+        Request(url, headers={"User-Agent": USER_AGENT, **(conditional or {})}), timeout=10
     ) as response:
-        if response.headers.get_content_type() != "text/html":
-            raise ValueError("publisher did not serve HTML")
+        if response.headers.get_content_type() not in content_types:
+            raise ValueError("publisher served an unexpected content type")
         raw = response.read(2_000_001)
         encoding = response.headers.get_content_charset() or "utf-8"
         final_url = canonical_url(response.geturl(), hosts)
+        if response_cache is not None:
+            for name in ("ETag", "Last-Modified"):
+                if value := response.headers.get(name):
+                    response_cache[name] = value
     if len(raw) > 2_000_000:
         raise ValueError("publisher response exceeds limit")
     return final_url, raw.decode(encoding, "replace")
@@ -181,7 +191,7 @@ class TavilySource(Source):
 
     def __init__(
         self, tasks, per_poll=3, daily_limit=12, client=None, fetch_page=read_publisher,
-        window_days=30,
+        window_days=30, verification_domains=(),
     ):
         self.tasks = tasks
         self.per_poll = per_poll
@@ -189,6 +199,7 @@ class TavilySource(Source):
         self.client = client or Tavily()
         self.fetch_page = fetch_page
         self.window_days = window_days
+        self.verification_domains = verification_domains
 
     def fetch(self, store):
         if getattr(self.client, "provider", "tavily") != "tavily":
@@ -202,23 +213,32 @@ class TavilySource(Source):
         cursor = previous.get("cursor", 0)
         docs, traces, seen = [], [], set()
         failure = None
-        for _ in range(min(self.per_poll, self.daily_limit - tried, len(self.tasks))):
-            task = self.tasks[cursor % len(self.tasks)]
-            cursor += 1
-            tried += 1
+        cap = min(self.per_poll, self.daily_limit - tried)
+        verification = verification_query(store, self.verification_domains) if cap > 0 and self.verification_domains else None
+        tasks = [verification] if verification else []
+        tasks.extend(self.tasks[(cursor + index) % len(self.tasks)]
+                     for index in range(min(cap - len(tasks), len(self.tasks))))
+        for task in tasks:
+            task_id = task.get("verification_task")
+            if not task_id:
+                cursor += 1
             domains = task["domains"]
             hosts = {form for domain in domains for form in (domain, "www." + domain)}
+            cache_key = "tavily:" + short_hash(task["query"], tuple(domains), start, end, task.get("topic", "general"))
             try:
-                rows, credits = self.client.search(
-                    task["query"],
-                    domains,
-                    start,
-                    end,
-                    task.get("topic", "general"),
-                )
+                cached = store.cache_get(cache_key, 6 * 3600)
+                if cached is None:
+                    tried += 1
+                    rows, credits = self.client.search(task["query"], domains, start, end, task.get("topic", "general"))
+                    store.cache_put(cache_key, [{"url": row["url"]} for row in rows if isinstance(row, dict) and isinstance(row.get("url"), str)])
+                else:
+                    rows, credits = cached, 0
             except SourceUnavailable as exc:
                 failure = exc
                 traces.append({"task": task["kind"], "error": exc.code})
+                if task_id and exc.code != "http_429":
+                    store.set_state("verify:" + task_id, {"attempt": task["attempt"], "retry_at": time.time() + 21_600,
+                                                          "error": exc.code})
                 break  # не повторяем подряд тот же отказ доступа или лимита
             trace = {
                 "task": task["kind"],
@@ -267,9 +287,13 @@ class TavilySource(Source):
                             "discovery_task": task["kind"],
                             "discovery_query": task["query"],
                             "content_scope": "article",
+                            **({"verification_task": task_id} if task_id else {}),
                         },
                     )
                 )
+            if task_id:
+                store.set_state("verify:" + task_id, {"attempt": task["attempt"], "retry_at": time.time() + 21_600 * task["attempt"],
+                                                      "error": None if trace["collected"] else "no_new_evidence"})
         store.set_state(
             self.name,
             {

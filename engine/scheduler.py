@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 
 from .config import settings
+from .event_intelligence import process as sync_intelligence
 from .intelligence import interpret_pending
 from .stages import Context, collector, mapper, parser, ranker, rules, validator
 
@@ -33,7 +34,7 @@ class Job:
 
 STAGES = {
     "collector": collector.run, "parser": parser.run, "mapper": mapper.run,
-    "validator": validator.run, "rules": rules.run, "ranker": ranker.run,
+    "validator": validator.run, "intelligence": sync_intelligence, "rules": rules.run, "ranker": ranker.run,
 }
 ORDER = list(STAGES)
 

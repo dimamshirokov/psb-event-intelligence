@@ -66,7 +66,7 @@ class NextIntegrationTest(unittest.TestCase):
         self.assertEqual(scheduler.run_cycle()["collector"], 1)
         self.assertEqual(scheduler.run_cycle()["collector"], 0)
         self.assertEqual(scheduler.run_cycle()["collector"], 0)
-        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_count, 1)
         fetch.assert_called_once()
         row = self.store.rows("SELECT text,meta FROM raw_news")[0]
         self.assertIn("Рыбинскпласт", row["text"])

@@ -14,6 +14,7 @@ from pathlib import Path
 
 import yaml
 
+from ..event_intelligence import OBSERVATION_ONLY
 from ..models import now_iso, short_hash
 from ..textutil import fmt_rub, norm
 from . import ROOT, Context
@@ -78,6 +79,8 @@ def _blocker(rules: Rules, c: dict) -> str | None:
 
 def apply(ctx: Context, rules: Rules, ev: dict, company: dict | None = None) -> tuple[list[dict], str | None, str, dict]:
     """(триггеры, пояснение, код, детали). Код: triggered | rule_no_match | offers_blocked."""
+    if ev["event_type"] in OBSERVATION_ONLY:
+        return [], "Наблюдение доступно в радаре возможностей", "observation_only", {}
     c = company if company is not None else (ctx.store.company(ev["inn"]) or {})
     fmt = {"label": ctx.catalog.label(ev["event_type"]), "amount": f" на {fmt_rub(ev['amount'])}" if ev["amount"] else "",
            "okved": c.get("okved") or "—", "region": c.get("region") or "—", "source": ev["source"]}

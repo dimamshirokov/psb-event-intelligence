@@ -101,12 +101,13 @@ _PLANT_OPENING = re.compile(
     r'^\s*на (?:предприятии|заводе|фабрике|площадке)\s+[«"“]([^»"”]{2,100})[»"”]'
     r'\s+(?:торжественно\s+)?(?:открыли|запустили)\b', re.IGNORECASE,
 )
+_RESIDENCY_ACTOR = re.compile(r'^\s*[«"“]([^»"”]{2,100})[»"”]\s*[-–—]\s*нов\w* резидент\w*', re.IGNORECASE)
 
 _REFERENCE = re.compile(r'(?:контракт|договор|дело|закупк)[а-я]*\s*№\s*([а-яa-z0-9/-]+)')
 
 
 def subject_name(quote: str) -> str | None:
-    match = _COMPANY_SUBJECT.match(quote) or _PLANT_OPENING.match(quote)
+    match = _COMPANY_SUBJECT.match(quote) or _PLANT_OPENING.match(quote) or _RESIDENCY_ACTOR.match(quote)
     if match:
         return match[1]
     if len(parts := _sentences(quote)) == 2 and _CONTINUING_SUBJECT.match(parts[1]):

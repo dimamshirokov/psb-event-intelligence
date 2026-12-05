@@ -16,7 +16,7 @@ import logging
 import re
 from datetime import date
 
-from ..extract import Extractor, coordinated_subjects, source_text
+from ..extract import Extractor, coordinated_subjects, source_text, subject_name
 from ..resolve import _DEFENDANT_QUOTE_RE
 from ..parallel import prepare
 from ..llm import PROMPT_VERSION, LLMRouter
@@ -57,6 +57,14 @@ _SPORT_CONTEXT_RE = re.compile(
 _COMMERCIAL_CONTEXT_RE = re.compile(r"\b(?:спонсор\w*|поставк\w*|подряд\w*)\b")
 _FRAMEWORK_RE = re.compile(r"\b(?:соглашени\w*|меморандум\w*)\s+о\s+(?:партнерстве|сотрудничестве|взаимодействии)\b")
 _PAYMENT_RE = re.compile(r"\b(?:оплат\w*|предоплат\w*|аванс\w*|коммерческ\w+\s+контракт\w*)\b")
+_BACKGROUND_FEEDS = {"interfax", "ria", "tass", "kommersant", "vedomosti", "72ru", "rbc"}
+_POSSIBLE_BUSINESS_ACTION = re.compile(
+    r"\b(?:откр\w*|запуск\w*|запуст\w*|расшир\w*|контракт\w*|договор\w*|соглашени\w*|"
+    r"станк\w*|оборудован\w*|постав\w*|закуп\w*|тендер\w*|резидент\w*|подряд\w*|"
+    r"экспорт\w*|инвест\w*|кредит\w*|грант\w*|субсиди\w*|выручк\w*|финанс\w*|"
+    r"ликвид\w*|обанкрот\w*|банкрот\w*|иск\w*|судеб\w*|задолж\w*|долг\w*|взыск\w*|"
+    r"сокраще\w*|наем\w*|ваканси\w*|производств\w*)\b"
+)
 
 
 _RESEARCH_COMPANY_RE = re.compile(
@@ -100,6 +108,13 @@ def _article_supports_claim(doc, event_type, quote):
     return not _FRAMEWORK_RE.search(lead) or bool(_PAYMENT_RE.search(lead))
 
 
+def _needs_model(ctx, doc, extractor):
+    if not ctx.settings["llm"].get("screen_background_news", False) or doc.source not in _BACKGROUND_FEEDS:
+        return True
+    text = norm(source_text(doc.title, doc.text))
+    return bool(_POSSIBLE_BUSINESS_ACTION.search(text) or extractor.extract(doc))
+
+
 _UNNAMED_SUBJECT_RE = re.compile(r"^(?:\w+ ){0,3}(?:производител|компани|предприяти|завод|сеть|бренд|стартап)\w*")
 
 
@@ -107,6 +122,9 @@ def development_evidence(event_type, quote, name=None):
     """В релизах отделяем действие конкретной компании от поступков фонда и его клиентов."""
     if event_type == "INDUSTRY_SUPPORT":
         return True, None
+    if event_type == "EARLY_RESIDENCY":
+        actor = subject_name(quote)
+        return bool(actor and (not name or norm_company(name) == norm_company(actor))), actor
     if event_type == "NEW_CONTRACT" and not _SIGNED_CONTRACT_RE.search(norm(quote)):
         return False, None
     named = find_org_names(quote)
@@ -222,8 +240,8 @@ def parse_rules(ctx: Context, raw: dict, extractor: Extractor) -> list[dict]:
         if (polarity == "sales" and ev.type != "INDUSTRY_SUPPORT" and not name
                 and doc.source in ARTICLE_FEEDS and doc.meta.get("content_scope") == "article"):
             continue
-        brand = False
-        if doc.source in PRESS_FEEDS or doc.source == "tavily":
+        brand = ev.type == "EARLY_RESIDENCY"
+        if doc.source in PRESS_FEEDS or doc.source == "tavily" or doc.meta.get("source_niche"):
             supported, name = development_evidence(ev.type, ev.quote, name if ev.company_name else None)
             if not supported:
                 # пресс-релиз о безымянном субъекте («производитель … расширяет производство»): единственный
@@ -308,7 +326,7 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
         if not plausible_company(name):  # СМИ или обычная фраза — не участник события
             ctx.count("llm_implausible_actor_dropped")
             continue
-        if doc.source in PRESS_FEEDS or doc.source == "tavily":
+        if doc.source in PRESS_FEEDS or doc.source == "tavily" or doc.meta.get("source_niche"):
             supported, actor = development_evidence(etype, e["quote"], name)
             if not supported:
                 continue
@@ -346,15 +364,16 @@ def _enrich_rss(ctx, raw, extractor):
     try:
         article = read_article(doc)
     except (OSError, ValueError) as exc:
-        ctx.count("rss_article_unavailable")
         log.info("Полный текст %s недоступен (%s), использован RSS", raw["id"], type(exc).__name__)
-        return raw
+        article = None
     if not article:
         ctx.count("rss_article_unavailable")
-        return raw
+        return {**raw, "meta": json.dumps({**doc.meta, "fulltext_status": "needs_fulltext"})}
     origin, text = article
     ctx.count("rss_article_enriched")
-    return {**raw, "text": text, "meta": json.dumps({**doc.meta, "origin_url": origin, "content_scope": "article"})}
+    return {**raw, "text": text, "meta": json.dumps({**doc.meta, "origin_url": origin, "content_scope": "article",
+                                                    "rss_preview": doc.text, "content_hash": short_hash(text),
+                                                    "fulltext_status": "complete"})}
 
 
 def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict], dict]:
@@ -379,6 +398,10 @@ def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict]
         rows = parse_rules(ctx, raw, extractor)
         return rows, {"parser_used": "rules", "outcome_code": "events" if rows else "no_events",
                       "note": None if rows else "Правила не нашли событий в тексте"}
+    if not _needs_model(ctx, _doc(raw), extractor):
+        ctx.count("background_screened")
+        return [], {"parser_used": "rules", "outcome_code": "no_events",
+                    "note": "Быстрый фильтр не нашёл деловых действий"}
     provider = getattr(ctx.llm, "provider", "llm")
     try:
         rows = parse_llm(ctx, raw)

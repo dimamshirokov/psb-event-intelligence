@@ -274,6 +274,7 @@ class EndToEndTest(Base):
         g = FakeGigaChat()
         self.addCleanup(g.stop)
         self.ctx.llm = g.client()
+        self.ctx.settings["llm"]["screen_background_news"] = False
         empty = self.ingest("Синоптики пообещали снегопад", source="tass")  # модель: пустой список
         g.mode = "down"
         rescued = self.ingest("ООО «ЭкоПак» открыло новый цех в Твери", source="tass")

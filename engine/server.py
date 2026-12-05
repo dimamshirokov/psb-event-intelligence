@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .activity import activity_report
+from .event_intelligence import dashboard as intelligence_dashboard
 from . import api
 from .intelligence import recommendations, dossier
 from .diagnostics import Diagnostics, Filters
@@ -140,6 +141,9 @@ def make_handler(sched: Scheduler, broker: Broker):
                 return self._json(decisions(store, inn, limit=min(300, max(1, limit))))
             if url.path == "/api/scheduler":
                 return self._json(store.get_state("scheduler"))
+            if url.path == "/api/hypotheses":
+                return self._json(intelligence_dashboard(store, min(200, max(1, limit)),
+                    p1_preview=ctx.settings.get("event_intelligence", {}).get("p1_preview", False)))
             if url.path == "/api/funnel":
                 return self._json(api.funnel(store))
             if url.path == "/api/activity":

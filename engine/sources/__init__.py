@@ -11,6 +11,7 @@ from .debt import DebtSource
 from .fedresurs import FedresursSource
 from .fns_watch import FnsStatusSource
 from .legislation import LegislationSource
+from .niche import NicheSource
 from .hh import HhVacanciesSource
 from .press import DevelopmentNewsSource
 from .rss import RssSource
@@ -49,6 +50,8 @@ def build_sources(names: list[str] | None = None) -> list[Source]:
         elif kind == "development_news":
             out.append(DevelopmentNewsSource(c["name"], limit=c["per_poll"],
                                              archive_pages=c.get("pages_per_poll", 1), window_days=news_window_days))
+        elif kind == "niche_html":
+            out.append(NicheSource(c, window_days=news_window_days))
         elif kind == "work_russia":
             out.append(WorkRussiaSource(per_poll=c["per_poll"], min_delta=c["min_delta"], min_growth=c["min_growth"]))
         elif kind == "sprosradar":
@@ -59,7 +62,7 @@ def build_sources(names: list[str] | None = None) -> list[Source]:
             out.append(SupportSource(c.get("members_per_poll", 5), c.get("window_days", 45)))
         elif kind == "tavily":
             out.append(TavilySource(c["tasks"], c.get("per_poll", 3), c.get("daily_limit", 12),
-                                    window_days=news_window_days))
+                                    window_days=news_window_days, verification_domains=c.get("verification_domains", ())))
         elif kind == "hh":
             out.append(HhVacanciesSource(c["name"], c.get("min_growth", 0.3), c.get("min_delta", 5),
                                          per_poll=c.get("per_poll", 40)))
