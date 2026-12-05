@@ -35,6 +35,10 @@ a { color: inherit; }
 /* Шапка и вкладки */
 header { padding: 26px 0 0; }
 header h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.links { display: flex; gap: 18px; font-size: 13.5px; }
+.links a { color: var(--ink-3); text-decoration: none; }
+.links a:hover { color: var(--ink); }
 .tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin-top: 18px; }
 .tabs button { position: relative; border: 0; background: none; padding: 10px 0 12px; color: var(--ink-3); font-weight: 500; display: inline-flex; gap: 7px; align-items: baseline; }
 .tabs button:hover { color: var(--ink-2); }
@@ -212,7 +216,7 @@ form.ingest input:focus, form.ingest textarea:focus, form.ingest select:focus { 
 <body>
 <div class="wrap">
   <header>
-    <h1>Движок событий МСП</h1>
+    <div class="head-row"><h1>Движок событий МСП</h1><nav class="links" aria-label="Рабочие места"><a href="/admin/overview">Администратор</a><a href="/manager/desk">Менеджер</a></nav></div>
     <nav class="tabs" id="tabs" role="tablist">
       <button data-tab="signals" role="tab">Сигналы <span class="c" id="tcSignals"></span></button>
       <button data-tab="news" role="tab">Новости <span class="c" id="tcNews"></span></button>

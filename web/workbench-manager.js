@@ -1,7 +1,8 @@
 import {
   $, $$, slug, panel, actions, detail, controls, esc, fmt, formatDate, link, empty, button, textButton,
   section, kpis, dl, status, listTable, pager, field, choices, multi, dates, formData, setControl,
-  syncControls, notice, api, post, modal, closeModal, modalStatus, bindActions, bindFilters, filterButtons, load
+  syncControls, notice, api, post, modal, closeModal, modalStatus, bindActions, bindFilters, filterButtons, load,
+  noRisk, signed, kv, search, segments
 } from './workbench.js';
 
 const bucketLabels={NOW:'Связаться сейчас',CLARIFY:'Уточнить потребность',FUTURE:'Будущие',WATCH:'Слабые сигналы',
@@ -43,7 +44,7 @@ export function refresh(quiet=false) {
     latest=data;
     panel.innerHTML=lists.has(slug)?queue(data):({radar,calendar,companies})[slug](data);
     bindActions(panel,action);
-    const fields = lists.has(slug)?filters:slug==='radar'?['state','region','inn','event_type','source','from','to']:
+    const fields = lists.has(slug)?filters.filter(key=>key!=='sort'&&key!=='kind'):slug==='radar'?['state','region','inn','event_type','source','from','to']:
       slug==='calendar'?['inn','region','product','state']:['inn'];
     bindFilters($('#filters',panel),fields,refresh);
     if (slug==='companies') $('#company-find',panel).onsubmit=event=>{
@@ -57,15 +58,15 @@ function rowButton(title,index) { return textButton(title,'company-row:'+index);
 function queue(d) {
   const regions=d.facets.region.map(key=>[key,regionLabel(key)]);
   const events=d.facets.event_type.map(key=>[key,eventLabel(key)]);
-  const options = [['','Операционный приоритет'],['score','Балл приоритета'],['date','Дата события'],['amount','Сумма'],['confidence','Достоверность']];
-  const tabs=slug==='risks'||slug==='tasks'?'':'<div class="tabs" aria-label="Очереди контакта">'+
-    [['','Все активные'],...Object.entries(bucketLabels)].map(([key,title])=>
-      '<button class="button" type="button" aria-pressed="'+(key===(controls.get('bucket')||''))+'" data-action="bucket:'+key+'">'+esc(title)+
-      (key?' · '+fmt(d.counts[key]):'')+'</button>').join('')+'<a class="button" href="/manager/radar">Радар гипотез ↗</a></div>';
-  const mainFilters=field('Компания или ИНН','q',controls.get('q')||'',{placeholder:'Введите название или ИНН'})+
-    multi('Регион','region',regions)+multi(slug==='risks'?'Вид риска':'Продукт','product',d.facets.product)+
-    multi('Событие','event_type',events)+choices('Сортировка','sort',options,controls.get('sort')||'')+
-    (slug==='tasks'?choices('Тип задачи','kind',[['product','Продажи'],['risk','Риски']],controls.get('kind')||'product'):'');
+  const options = [['','Приоритет'],['score','Балл'],['date','Дата'],['amount','Сумма'],['confidence','Достоверность']];
+  const buckets=slug==='risks'||slug==='tasks'?'':segments([['','Все'],...Object.entries(bucketLabels).map(([key,title])=>[key,title,d.counts[key]||0])],
+    controls.get('bucket')||'','bucket');
+  const kindSeg=slug==='tasks'?segments([['product','Продажи'],['risk','Риски']],controls.get('kind')||'product','kind'):'';
+  const sortSeg=segments(options.map(([key,title])=>[key,key?title:'Приоритет']),controls.get('sort')||'','sort');
+  const tabs='<div class="bar-row">'+(buckets||kindSeg||'<span></span>')+sortSeg+'</div>';
+  const mainFilters=search('q','Поиск по компании или ИНН…','Компания или ИНН')+
+    multi('Регион','region',regions)+multi(slug==='risks'?'Вид риска':'Продукт','product',d.facets.product.map(key=>[key,noRisk(key)]))+
+    multi('Событие','event_type',events);
   const extraFilters=multi('Стадия','stage',d.facets.stage.map(key=>[key,factLabels[key]||key]))+
     multi('Категория МСП','category',d.facets.category)+multi('Источник','source',d.facets.source)+
     multi('Статус работы','work_state',Object.entries(workLabels))+field('Префикс ОКВЭД','okved',controls.get('okved')||'')+
@@ -74,31 +75,31 @@ function queue(d) {
     field('Сумма до, ₽','amount_to',controls.get('amount_to')||'',{type:'number'})+
     choices('Неизвестная сумма','amount_unknown',[['','По диапазону'],['1','Включить неизвестные']],controls.get('amount_unknown')||'')+
     choices('Риски компании','risk',[['','Любые'],['yes','Есть активные'],['no','Активных нет']],controls.get('risk')||'');
-  const selected=[...controls.entries()].filter(([key])=>filters.includes(key));
+  const selected=[...controls.entries()].filter(([key])=>filters.includes(key)&&key!=='sort'&&key!=='kind');
   const chips=selected.length?'<div class="inline">'+selected.map(([key,value])=>
-    button((key==='event_type'?eventLabel(value):key==='region'?regionLabel(value):value)+' ×','remove:'+key+':'+encodeURIComponent(value),'subtle')).join('')+'</div>':'';
+    '<button type="button" class="chip" data-action="'+esc('remove:'+key+':'+encodeURIComponent(value))+'">'+esc((key==='event_type'?eventLabel(value):key==='region'?regionLabel(value):key==='product'?noRisk(value):value)+' ×')+'</button>').join('')+'</div>':'';
   const summaries=slug==='desk'?'<div class="manager-summary">'+kpis([
-    ['Связаться сейчас',d.counts.NOW,'Подтверждён повод для контакта'],['На уточнение',d.counts.CLARIFY,'Нужны параметры потребности'],
-    ['Будущие',d.counts.FUTURE,'Вернуться к следующему этапу'],['Проверить риск',d.counts.REVIEW_RISK,'Условия перед продуктовым контактом']
+    ['Связаться сейчас',d.counts.NOW,'есть повод для контакта'],['Уточнить',d.counts.CLARIFY,'нужны параметры потребности'],
+    ['Будущие',d.counts.FUTURE,'следующий этап проекта'],['Проверить риск',d.counts.REVIEW_RISK,'до продуктового контакта']
   ])+'</div>':'';
-  const hint = d.read_only?'<p class="notice">Просмотр без токена менеджера. Для сохранения задач нужен токен рабочего АРМ.</p>':'';
+  const hint = d.read_only?'<p class="notice">Только просмотр: для сохранения задач нужен токен менеджера.</p>':'';
   return '<div class="stack">'+hint+summaries+tabs+
     '<form id="filters" class="stack"><div class="filters">'+mainFilters+filterButtons+'</div>'+
-    '<details class="section"><summary class="section-body">Дополнительные фильтры</summary><div class="filters">'+extraFilters+
-    '<button class="button" type="submit">Применить фильтры</button></div></details></form>'+chips+
-    section(slug==='tasks'?'Задачи менеджера':slug==='risks'?'Риск-сигналы':'Приоритетные рекомендации',
+    '<details class="more-filters"><summary>Ещё фильтры</summary><div class="filters">'+extraFilters+
+    '<button class="button primary" type="submit">Применить</button></div></details></form>'+chips+
+    section(slug==='tasks'?'Задачи':slug==='risks'?'Риски':'Рекомендации',
       listTable(['Компания / ИНН','Регион / ОКВЭД','Событие','Продукт или риск','Контакт','Основание','Риск / работа'],
         d.items.map((row,index)=>[
           rowButton(row.company_name||row.inn,index)+'<small class="mono">'+cell(row.inn)+'</small>',
           cell(regionLabel(row.region))+'<small>'+cell(row.okved||'ОКВЭД неизвестен')+'</small>',
           cell(eventLabel(row.event_type))+'<small>'+cell(factLabels[row.assertion]||'Стадия неизвестна')+' · '+formatDate(row.event_date,true)+'</small>',
-          cell(row.product)+'<small>Балл приоритета '+fmt(row.priority_score)+'</small>',
+          esc(noRisk(row.product))+'<small>Приоритет '+signed(row.priority_score,row.kind==='risk')+'</small>',
           status(bucketLabels[row.contact_priority],tone(row.contact_priority))+'<small>'+(!row.action_due_at?'Срок из источника неизвестен':formatDate(row.action_due_at,true))+'</small>',
           cell(row.urgency_reason)+'<small>'+cell(row.source)+' · '+amount(row.amount)+'</small>',
-          (row.risk_count?status('Риски: '+row.risk_count,'bad'):'—')+'<small>'+cell(workLabels[row.work_state])+'</small>'
+          (row.risk_count?status('Риски '+row.risk_count,'bad'):'—')+'<small>'+cell(workLabels[row.work_state])+'</small>'
         ]),slug==='tasks'?'Задач в этом срезе нет. Откройте рекомендацию, чтобы взять её в работу.':
           'В этой очереди нет рекомендаций. Проверьте другой статус или измените фильтры.')+pager(d),
-      '<small>Счётчики вкладок учитывают текущие фильтры</small>')+'</div>';
+      '<small>с учётом фильтров</small>')+'</div>';
 }
 function radar(d) {
   return '<div class="stack"><form id="filters" class="filters">'+
@@ -182,7 +183,7 @@ function showNode(graph,id,control) {
         ['Стадия',node.assertion&&cell(factLabels[node.assertion]||node.assertion)],
         ['Правило',node.rule_id&&cell(node.rule_id)],['Балл движка',node.score!=null?fmt(node.score):null],
         ['Основание',node.note&&cell(node.note)],['Источник',node.url&&link(node.url,node.source||'Первоисточник')]].filter(([,v])=>v)
-    ])+(node.checks?'<details><summary>Результаты проверок</summary><pre>'+esc(JSON.stringify(node.checks,null,2))+'</pre></details>':'')+
+    ])+(node.checks?'<details><summary>Результаты проверок</summary>'+kv(node.checks)+'</details>':'')+
     (relations.length?'<ul>'+relations.map(edge=>{
       const other=graph.nodes.find(n=>n.id===(edge.from===id?edge.to:edge.from));
       return '<li>'+cell(edge.label)+': '+textButton(other?.kind==='fact'?eventLabel(other.title):other?.title,'node:'+other?.id)+
@@ -192,12 +193,11 @@ function showNode(graph,id,control) {
 function scoreBlock(d) {
   if (!d) return empty('Для компании пока нет расчёта скоринга.');
   return '<div class="section-body stack">'+kpis([
-    ['Product Score',d.products.length?Math.max(...d.products.map(p=>p.score)):null,'Лучший продукт'],
-    ['Risk Score',d.risks.length?d.risk_score:null,'Самый существенный риск'],
-    ['Priority Score',d.priority_score,'Приоритет в скоринге']
-  ])+'<p class="muted">Балл помогает упорядочить работу. Версия формулы '+cell(d.config_version)+'.</p>'+
-    listTable(['Предложение или риск','Балл','Основание','Компоненты'],[...d.products,...d.risks].map(r=>[
-      cell(r.trigger),fmt(r.score),cell(r.materiality_note),'<details><summary>Показать</summary><pre>'+esc(JSON.stringify(r.components,null,2))+'</pre></details>'
+    ['Продукт',d.products.length?Math.max(...d.products.map(p=>p.score)):null,'лучший балл'],
+    ['Риск',d.risks.length?d.risk_score:null,'самый существенный'],
+    ['Приоритет',d.priority_score,'формула '+(d.config_version||'—')]
+  ])+listTable(['Продукт или риск','Балл','Основание','Компоненты'],[...d.products.map(r=>[r,false]),...d.risks.map(r=>[r,true])].map(([r,risk])=>[
+      esc(noRisk(r.trigger)),signed(r.score,risk),cell(r.materiality_note),'<details><summary>Показать</summary>'+kv(r.components)+'</details>'
     ]))+'</div>';
 }
 async function dossier(inn, rec, keepNotice='') {
@@ -217,22 +217,22 @@ async function dossier(inn, rec, keepNotice='') {
     modal(c.name||inn,'<div class="stack">'+
       dl([['ИНН','<span class="mono">'+cell(inn)+'</span>'],['ОГРН',cell(c.ogrn)],['Регион',cell(regionLabel(c.region))],['ОКВЭД',cell(c.okved)],
         ['МСП',c.is_msp?cell(c.msp_category||'В реестре МСП'):'В реестре МСП не отмечено'],['Проверено',formatDate(c.checked_at,true)]])+
-      (rec?section('Что сделать дальше','<div class="section-body stack">'+status(bucketLabels[rec.contact_priority],tone(rec.contact_priority))+
+      (rec?section('Следующий шаг','<div class="section-body stack">'+status(bucketLabels[rec.contact_priority],tone(rec.contact_priority))+
         '<p>'+cell(rec.next_best_action)+'</p>'+dl([['Почему в этой очереди',cell(rec.urgency_reason)],['Срок из источника',formatDate(rec.action_due_at,true)],
           ['Правило срочности',cell(rec.rule_version)],['Следующая задача',formatDate(rec.follow_up,true)]])+'</div>'):'')+
-      section('Как появилось предложение',graphBlock(d.graph,firstId))+
+      section('Цепочка доказательств',graphBlock(d.graph,firstId))+
       section('Скоринг',scoreBlock(d.decision))+
       section('Продукты',listTable(['Продукт','Основание','Фактов'],opportunities.map(r=>[
-        textButton(r.trigger,'open-rec:'+encodeURIComponent(r.id)),cell(r.action),fmt(r.event_count)]),'Подтверждённых продуктовых рекомендаций пока нет.'))+
+        textButton(noRisk(r.trigger),'open-rec:'+encodeURIComponent(r.id)),cell(r.action),fmt(r.event_count)]),'Подтверждённых продуктовых рекомендаций пока нет.'))+
       section('Риски',listTable(['Риск','Основание','Фактов'],risks.map(r=>[
-        textButton(r.trigger,'open-rec:'+encodeURIComponent(r.id)),cell(r.action),fmt(r.event_count)]),'Активных риск-сигналов нет.'))+
+        textButton(noRisk(r.trigger),'open-rec:'+encodeURIComponent(r.id)),cell(r.action),fmt(r.event_count)]),'Активных риск-сигналов нет.'))+
       '<details><summary>История подтверждённых событий</summary>'+listTable(['Дата','Событие','Цитата','Первоисточник'],
         d.facts.map(f=>[formatDate(f.event_date,true),cell(eventLabel(f.event_type)),cell(f.quote),link(f.url)]))+'</details>'+
       '<details><summary>Публикации для проверки</summary>'+listTable(['Заголовок','Дата'],d.publications_to_check.map(n=>[
         link(n.url,n.title),formatDate(n.published_at,true)]),'Сохранённых упоминаний нет.')+'</details>'+
       section('Работа менеджера', '<div class="section-body stack">'+(chosen&&!d.read_only?button('Обновить задачу','edit-task','primary'):
         '<p class="muted">'+(d.read_only?'Сохранение задач доступно с токеном менеджера.':'Сначала нужна рекомендация для этой компании.')+'</p>')+
-        listTable(['Рекомендация','Статус','Повторный контакт','Заметка'],d.tasks.map(t=>[cell(t.product),status(workLabels[t.state]),formatDate(t.follow_up,true),cell(t.note)]),
+        listTable(['Рекомендация','Статус','Повторный контакт','Заметка'],d.tasks.map(t=>[esc(noRisk(t.product)),status(workLabels[t.state]),formatDate(t.follow_up,true),cell(t.note)]),
           'По компании ещё нет задач.')+
         (d.task_history.length?'<details><summary>История задач</summary>'+listTable(['Время','Действие'],d.task_history.map(t=>[
           formatDate(t.created_at),cell(workLabels[JSON.parse(t.after).state]||'Обновлена')]))+'</details>':'')+
@@ -255,7 +255,7 @@ async function dossier(inn, rec, keepNotice='') {
 function taskForm(rec) {
   const {inn,rec:prior,data:d}=openCompany;
   const item=d.tasks.find(task=>task.recommendation_id===rec.id);
-  modal('Задача по рекомендации','<form id="task-form" class="stack"><p>'+cell(rec.product)+'</p><div class="form-grid">'+
+  modal('Задача','<form id="task-form" class="stack"><p>'+esc(noRisk(rec.product))+'</p><div class="form-grid">'+
     choices('Действие','state',Object.entries(workLabels).filter(([key])=>key!=='unassigned'),item?.state||'in_progress')+
     field('Повторный контакт','follow_up',item?.follow_up||'',{type:'date'})+
     '<label class="wide">Заметка<textarea name="note" aria-label="Заметка" maxlength="1200" placeholder="Для закрытия укажите причину">'+cell(item?.note||'')+'</textarea></label></div>'+
@@ -279,9 +279,9 @@ function taskForm(rec) {
 async function action(action) {
   const [key,id,extra]=action.split(':');
   if (key==='refresh') return refresh();
-  if (key==='page'||key==='bucket') {
+  if (key==='page'||key==='bucket'||key==='sort'||key==='kind') {
     setControl(key,id);
-    if(key==='bucket') setControl('page','');
+    if(key!=='page') setControl('page','');
     syncControls(); return refresh();
   }
   if(key==='remove') {

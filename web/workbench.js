@@ -1,9 +1,9 @@
 const role = location.pathname.startsWith('/admin') ? 'admin' : 'manager';
 const pages = {
-  admin: {overview:'Обзор',sources:'Источники данных',strategies:'Поисковые стратегии',pipeline:'Конвейер',
-    signals:'Слабые сигналы',metrics:'Метрики и качество',rules:'Правила и настройки',audit:'Журнал решений'},
+  admin: {overview:'Обзор',sources:'Источники',strategies:'Стратегии',pipeline:'Конвейер',
+    signals:'Гипотезы',metrics:'Метрики',rules:'Правила',audit:'Журнал'},
   manager: {desk:'Рабочий стол',opportunities:'Возможности',radar:'Радар',calendar:'Календарь',
-    risks:'Риски',companies:'Компании и связи',tasks:'Мои задачи'}
+    risks:'Риски',companies:'Компании',tasks:'Задачи'}
 };
 const slug = location.pathname.split('/')[2] || Object.keys(pages[role])[0];
 const names = {admin:'Администратор', manager:'Менеджер'};
@@ -26,6 +26,29 @@ export {role,slug,$,$$,panel,actions,detail,controls};
 
 export const esc = (x='') => String(x ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const fmt = x => x == null ? '—' : numbers.format(x);
+/** Название продукта или риска без служебного префикса «Риск:». */
+export const noRisk = x => { const t=String(x ?? '').replace(/^Риск:\s*/i,''); return t.charAt(0).toUpperCase()+t.slice(1); };
+/** Скор со знаком и цветом: продажи «+64» зелёным, риски «−8» красным. */
+export const signed = (value, risk=false) => value == null ? '—' :
+  '<span class="score '+(risk?'neg':'pos')+'">'+(risk?'\u2212':'+')+esc(numbers.format(Math.round(Math.abs(value))))+'</span>';
+const flatten = (value, prefix='') => value && typeof value==='object' && !Array.isArray(value)
+  ? Object.entries(value).flatMap(([k,v])=>flatten(v,prefix?prefix+'.'+k:k))
+  : [[prefix||'значение', Array.isArray(value) ? value.map(x=>typeof x==='object'?JSON.stringify(x):x).join(', ') : value]];
+/** Объект как список «параметр — значение» вместо JSON-блока. */
+export const kv = (value, message='Нет данных.') => {
+  const rows=flatten(value ?? {}).filter(([,v])=>v!==undefined);
+  return rows.length ? '<dl class="kv">'+rows.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v===null||v===''?'—':typeof v==='number'?numbers.format(v):v)+'</dd>').join('')+'</dl>'
+    : '<p class="muted">'+esc(message)+'</p>';
+};
+/** Поле поиска с лупой, как на главной. */
+export function search(name, placeholder, label=placeholder) {
+  return '<label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'+
+    '<input type="search" name="'+esc(name)+'" value="'+esc(controls.get(name)||'')+'" placeholder="'+esc(placeholder)+'" aria-label="'+esc(label)+'" autocomplete="off"></label>';
+}
+/** Сегменты в общей рамке: активный жирный с полоской. */
+export const segments = (items, current, prefix) => '<div class="seg" role="group">'+items.map(([key,title,count])=>
+  '<button type="button" class="'+(String(key)===String(current)?'on':'')+'" aria-pressed="'+(String(key)===String(current))+'" data-action="'+esc(prefix+':'+key)+'">'+esc(title)+
+  (count!=null?' <span class="c">'+esc(numbers.format(count))+'</span>':'')+'</button>').join('')+'</div>';
 export function formatDate(x, day=false) {
   if (!x) return '—';
   let normalized = typeof x === 'number' ? x*1000 : x;
@@ -157,7 +180,7 @@ export function bindFilters(form,fields,refresh) {
     refresh();
   };
 }
-export const filterButtons = '<button class="button" type="submit">Применить</button><button class="button subtle" type="reset">Сбросить</button>';
+export const filterButtons = '<button class="button primary" type="submit">Применить</button><button class="button subtle" type="reset">Сбросить</button>';
 export async function load(render, quiet=false) {
   request?.abort();
   const controller = new AbortController();
@@ -167,7 +190,7 @@ export async function load(render, quiet=false) {
     await render(controller.signal);
     if (controller.signal.aborted) return;
     lastSuccess=new Date();
-    notice('Срез на '+dateFormat.format(lastSuccess)+' МСК');
+    notice('Обновлено '+dateFormat.format(lastSuccess)+' МСК');
   } catch (error) {
     if (controller.signal.aborted) return;
     if (error.status===403 || error.status===401) {
@@ -211,9 +234,8 @@ $('#navigation').innerHTML=Object.entries(pages[role]).map(([key,title])=>
   '<a href="/'+role+'/'+key+'" '+(slug===key?'aria-current="page"':'')+'>'+esc(title)+'</a>').join('');
 $('#role-switch').innerHTML=Object.entries(names).map(([key,title])=>'<a href="/'+key+'/'+Object.keys(pages[key])[0]+'" '+
   (role===key?'aria-current="true"':'')+'>'+esc(title)+'</a>').join('');
-$('#breadcrumb').textContent=names[role]+' / '+pages[role][slug];
-$('#page-title').textContent=pages[role][slug];
-document.title=pages[role][slug]+' · ПСБ';
+$('#page-title').textContent=names[role]+' · '+pages[role][slug];
+document.title=pages[role][slug]+' · Движок событий МСП';
 (role==='admin'?import('/workbench-admin.js'):import('/workbench-manager.js')).then(module=>{
   app=module;
   app.refresh();

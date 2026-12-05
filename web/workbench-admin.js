@@ -1,7 +1,8 @@
 import {
   $, $$, slug, panel, actions, detail, controls, esc, fmt, formatDate, link, empty, button, textButton,
   section, kpis, dl, status, listTable, pager, field, choices, multi, dates, formData, setControl,
-  syncControls, notice, api, post, modal, closeModal, modalStatus, bindActions, bindFilters, filterButtons, load
+  syncControls, notice, api, post, modal, closeModal, modalStatus, bindActions, bindFilters, filterButtons, load,
+  noRisk, signed, kv, search, segments
 } from './workbench.js';
 
 const states = {draft:'Черновик',active:'Активен',paused:'Пауза',archived:'Архив',not_polled:'Без проверки',
@@ -56,7 +57,7 @@ function render() {
   panel.innerHTML=({overview,sources,strategies,pipeline,signals,metrics,rules,audit})[slug](data);
   bindActions(panel,doAction);
   const fields={
-    overview:['from','to','source','event_type'],sources:sourceFields,pipeline:pipelineFields,
+    overview:['from','to','source','event_type'],sources:sourceFields.filter(key=>key!=='sort'),pipeline:pipelineFields,
     signals:['state','region','inn','event_type','source','from','to'],metrics:['from','to','source'],audit:auditFields
   }[slug];
   if (fields) bindFilters($('#filters',panel),fields,refresh);
@@ -82,7 +83,7 @@ function overview(d) {
   const lastSuccess = Math.max(0,...d.sources.map(row=>row.last_success||0));
   const failed = d.sources.filter(row=>row.error);
   const summary = kpis([
-    ['Scheduler',scheduler,d.scheduler.heartbeat ? formatDate(d.scheduler.heartbeat):'По отметке движка'],
+    ['Планировщик',scheduler,d.scheduler.heartbeat ? formatDate(d.scheduler.heartbeat):'По отметке движка'],
     ['База данных','Доступна',date?'Последний сбор '+formatDate(date):'Документов пока нет'],
     ['LLM / поиск',d.llm_configured?'LLM подключена':'Разбор правилами',d.tavily_configured?(states[d.tavily_status]||'Tavily настроен'):'Tavily без ключа'],
     ['Источники',relevant.length,'Доступны '+yes.length+' · блокеры '+bad.length],
@@ -102,28 +103,28 @@ function overview(d) {
   };
   return '<div class="stack">'+summary+
     '<form class="filters" id="filters">'+selectScope(d.options)+choices('Событие','event_type',[['','Все'],...d.options.event_types.map(e=>[e.type,e.label])],controls.get('event_type')||'')+dates()+filterButtons+'</form>'+
-    measures+section('Очереди конвейера',stageRail(d.stages),'<small>Последний успешный опрос: '+formatDate(lastSuccess)+'</small>')+
+    measures+section('Очереди',stageRail(d.stages),'<small>Последний успешный опрос: '+formatDate(lastSuccess)+'</small>')+
     '<div class="grid2">'+funnel('Продуктовые события','product')+funnel('Рисковые события','risk')+'</div>'+
-    '<div class="grid2">'+section('Потери на уровне документов',losses(d.diagnostics.document.reasons,'document'))+
-    section('Потери и ожидания по событиям',losses(d.diagnostics.event.reasons,'event'))+'</div>'+
-    '<div class="grid2">'+section('Результативность источников',listTable(['Источник','Пар на 100','Документы'],
+    '<div class="grid2">'+section('Потери: документы',losses(d.diagnostics.document.reasons,'document'))+
+    section('Потери: события',losses(d.diagnostics.event.reasons,'event'))+'</div>'+
+    '<div class="grid2">'+section('Выход источников',listTable(['Источник','Пар на 100','Документы'],
       [...d.sources].filter(r=>r.yield_per_100_docs!=null && r.source_kind!=='structured').sort((a,b)=>b.yield_per_100_docs-a.yield_per_100_docs).slice(0,6)
       .map(r=>[textButton(r.label,'source:'+r.name),fmt(r.yield_per_100_docs),fmt(r.documents)])))+
-    section('Проблемы доступа',listTable(['Источник','Состояние','Причина'],failed.slice(0,6).map(r=>[textButton(r.label,'source:'+r.name),stateMark(r.status),cell(r.error)]),
+    section('Сбои доступа',listTable(['Источник','Состояние','Причина'],failed.slice(0,6).map(r=>[textButton(r.label,'source:'+r.name),stateMark(r.status),cell(r.error)]),
       'Ошибок в последнем зарегистрированном опросе нет.'))+'</div>'+
     section('Реестр МСП','<div class="section-body">'+dl([['Последняя загрузка',esc(d.msp.loaded_at||d.msp.imported_at||'Дата импорта не записана')],
       ['Записей при импорте',fmt(d.msp.rows_imported)]])+'</div>')+'</div>';
 }
 function sources(d) {
   const f=d.facets;
-  const sort=[['','По названию'],['yield_per_100_docs','По продуктовому выходу'],['failures','По ошибкам'],['last_success','По последней синхронизации'],
-    ['documents','По объёму'],['latency_ms','По задержке'],['priority','По приоритету']];
-  return '<div class="stack"><form id="filters" class="filters">'+
-    field('Источник','q',controls.get('q')||'',{placeholder:'Название или домен'})+
+  const sort=[['','Название'],['yield_per_100_docs','Выход'],['failures','Ошибки'],['last_success','Синхронизация'],
+    ['documents','Объём'],['latency_ms','Задержка'],['priority','Приоритет']];
+  return '<div class="stack"><div class="bar-row"><span></span>'+segments(sort,controls.get('sort')||'','sort')+'</div><form id="filters" class="filters">'+
+    search('q','Поиск по названию или домену…','Источник')+
     multi('Тип','kind',f.kind.map(key=>[key,kinds[key]||key]))+multi('Ниша','niche',f.niche)+multi('Регион','region',f.region)+
     multi('Доступ','status',f.status.map(key=>[key,states[key]||key]))+multi('Активность','state',f.state.map(key=>[key,states[key]||key]))+
-    multi('Приоритет','priority',f.priority)+dates()+choices('Сортировка','sort',sort,controls.get('sort')||'')+filterButtons+'</form>'+
-    section('Реестр источников',listTable(['Источник','Тип и охват','Состояние','Синхронизация','Документы','Факты / проверено','Пар на 100','Ошибки'],d.items.map(r=>[
+    multi('Приоритет','priority',f.priority)+dates()+filterButtons+'</form>'+
+    section('Источники',listTable(['Источник','Тип и охват','Состояние','Синхронизация','Документы','Факты / проверено','Пар на 100','Ошибки'],d.items.map(r=>[
       textButton(r.label,'source:'+r.name)+(!r.url?'':'<small class="break">'+cell(new URL(r.url).hostname)+'</small>'),
       cell(kinds[r.kind]||r.kind)+'<small>'+cell(r.niche||r.region||'Охват не задан')+'</small>',
       stateMark(r.state)+'<small>'+stateMark(r.status)+'</small>',
@@ -210,7 +211,7 @@ async function sourceDetail(id) {
     ]),'Ручных запусков пока нет.'))+
     section('Документы',listTable(['Публикация','Дата'],row.documents.map(doc=>[link(doc.url,doc.title),formatDate(doc.published_at,true)]),'Документы ещё не собраны.'))+
     '<details><summary>История настроек и проверок</summary>'+listTable(['Действие','Дата','Результат'],row.audit.map(a=>[
-      cell(actionsLabels[a.action]||a.action),formatDate(a.created_at),'<code class="break">'+esc(JSON.stringify(a.after??{}))+'</code>'
+      cell(actionsLabels[a.action]||a.action),formatDate(a.created_at),'<details><summary>'+esc(Object.keys(a.after??{}).length+' полей')+'</summary>'+kv(a.after)+'</details>'
     ]),'Изменений настроек пока нет.')+'</details></div>');
   bindActions(detail,async(action,control)=>{
     if(action==='edit-source') return sourceForm(r);
@@ -295,23 +296,23 @@ function strategyForm(cfg={}) {
 function pipeline(d) {
   const overviewData=snapshotCache;
   const stage=controls.get('stage')||'collector';
-  return '<div class="stack">'+section('Этапы конвейера',stageRail(overviewData.stages,stage),
+  return '<div class="stack">'+section('Этапы',stageRail(overviewData.stages,stage),
     '<small>Лимит одновременно работающих сборщиков: '+fmt(overviewData.workers)+'</small>')+
-    '<form class="filters" id="filters">'+field('Запись или ИНН','q',controls.get('q')||'')+
+    '<form class="filters" id="filters">'+search('q','Поиск по записи или ИНН…','Запись или ИНН')+
     choices('Этап','stage',toOptions(steps),stage)+selectScope(overviewData.options)+field('Статус','status',controls.get('status')||'')+
     field('Модель','model',controls.get('model')||'')+field('Причина','reason',controls.get('reason')||'')+dates()+filterButtons+'</form>'+
-    section('Записи этапа',listTable(['Запись','Источник','Статус','Время','Попытки / повтор','Задержка','Модель','Причина'],
+    section('Записи',listTable(['Запись','Источник','Статус','Время','Попытки / повтор','Задержка','Модель','Причина'],
       d.items.map(row=>[
         stage==='collector'?textButton(row.id.slice(0,8),'source:'+row.source):
           stage==='verification'?cell(row.id):textButton(row.id.slice(0,12),'record:'+(stage==='parser'?'document':'event')+':'+row.id),
         cell(row.source),stateMark(row.status),formatDate(row.at),fmt(row.attempts)+' / '+formatDate(row.next_retry),
         suffix(row.latency_ms,'мс'),cell(row.model),cell(row.reason||'—')
       ]),'В этом срезе нет задач этапа.')+pager(d))+
-    section('Задержки стадий за 24 часа',listTable(['Этап','Последняя обработка','p50','p95','Ошибки'],
+    section('Задержки за 24 ч',listTable(['Этап','Последняя обработка','p50','p95','Ошибки'],
       Object.entries(overviewData.stages).map(([name,value])=>[
         cell(steps[name]),formatDate(value.last_run),suffix(value.p50,'мс'),suffix(value.p95,'мс'),fmt(value.errors)
       ])))+
-    section('Структурированные и текстовые записи',listTable(['Тип документа','Статус','Документы'],
+    section('Типы документов',listTable(['Тип документа','Статус','Документы'],
       overviewData.documents.map(row=>[cell(row.source_type),stateMark(row.status),fmt(row.n)])))+'</div>';
 }
 function signals(d) {
@@ -319,11 +320,11 @@ function signals(d) {
     choices('Гипотеза','state',[['','Все'],...['supported','needs_evidence','refuted','closed','expired','open'].map(key=>[key,states[key]])],controls.get('state')||'')+
     field('ИНН','inn',controls.get('inn')||'')+field('Регион','region',controls.get('region')||'')+
     field('Источник','source',controls.get('source')||'')+field('Код события','event_type',controls.get('event_type')||'')+dates()+filterButtons+'</form>'+
-    section('Гипотезы и проверки',listTable(['Компания / проект','Сценарий','Регион','Состояние','Следующая проверка','Основания'],
+    section('Гипотезы',listTable(['Компания / проект','Сценарий','Регион','Состояние','Следующая проверка','Основания'],
       d.items.map(h=>[textButton(h.actor||h.inn||h.project_id||h.id,'signal:'+h.id),
         cell(h.scenario),cell(h.region),stateMark(h.state),formatDate(h.verification.find(v=>v.next_at)?.next_at),fmt(h.evidence.length)]
       ),'Гипотез в этом срезе нет.')+pager(d))+
-    section('Тренды по сохранённым данным',listTable(['Тема','Регион','Дата','Разбор'],
+    section('Тренды',listTable(['Тема','Регион','Дата','Разбор'],
       d.trends.map((t,index)=>[cell(t.topic),cell(t.region),formatDate(t.as_of,true),textButton('Показатели','trend:'+index)]),
       'Нет измеренных рядов для показа.'))+'</div>';
 }
@@ -345,10 +346,10 @@ function metrics(d) {
       ['Подтверждённые гипотезы',formatPct(supported,resolved),'Из '+resolved+' закрытых или подтверждённых · вся база'],
       ['События с ИНН',formatPct(d.mapping?.identified,d.mapping?.n),'Фактов в периоде: '+fmt(d.mapping?.n)],
       ['Запросы Tavily',d.tavily.requests,cell(d.tavily.day)]])+
-    section('Поступило / обработано','<div class="section-body">'+graph+'</div>','<small>'+cell(d.from)+' — '+cell(d.to)+' · UTC</small>')+
+    section('Поступило и обработано','<div class="section-body">'+graph+'</div>','<span class="legend-inline"><span><i style="background:var(--ink-3)"></i>поступило</span><span><i style="background:var(--green)"></i>обработано</span><span>'+cell(d.from)+' — '+cell(d.to)+' UTC</span></span>')+
     section('Задержка',listTable(['Измерение','p50','p95','Записей','Единица'],Object.entries(d.latencies).map(([k,v])=>[
       cell(d.definitions[k][0]),fmt(v.p50),fmt(v.p95),fmt(v.n),cell(d.definitions[k][2]) ])))+
-    section('Продуктовый выход по источникам',listTable(['Источник','Вход','Документы','Пары','Пар на 100','Полный текст'],
+    section('Выход по источникам',listTable(['Источник','Вход','Документы','Пары','Пар на 100','Полный текст'],
       d.sources.filter(r=>r.documents).sort((a,b)=>b.documents-a.documents).map(r=>[
         textButton(r.label,'source:'+r.name),r.source_kind==='structured'?'Реестр / API':'Текст',fmt(r.documents),fmt(r.verified_inn_products),
         fmt(r.yield_per_100_docs),fmt(r.fulltext_documents)
@@ -361,26 +362,26 @@ function metrics(d) {
 }
 function rules(d) {
   return '<div class="stack">'+section('Версии настроек',listTable(['Компонент','Версия'],Object.entries(d.versions).filter(([,v])=>typeof v==='string').map(r=>r.map(cell))))+
-    section('Фильтры сбора и парсинга','<div class="section-body stack"><p>Базовое окно публикаций — '+fmt(d.source_window_days)+' дней. У источников могут быть собственные окна.</p>'+
+    section('Фильтры сбора','<div class="section-body stack"><p>Базовое окно публикаций — '+fmt(d.source_window_days)+' дней. У источников могут быть собственные окна.</p>'+
       '<p class="muted">Настройки движка доступны для чтения. Настройки отдельных источников и поисковых профилей меняются в их разделах.</p>'+
       Object.entries(d.reference).map(([file,body])=>'<details><summary>'+esc(file)+'</summary><pre>'+esc(body)+'</pre></details>').join('')+'</div>')+
-    section('Проверить версию правил','<div class="section-body stack"><p class="muted">Сравните файл rules.yaml с текущей версией на последних подтверждённых событиях.</p>'+
+    section('Проверка правил','<div class="section-body stack"><p class="muted">Сравните файл rules.yaml с текущей версией на последних подтверждённых событиях.</p>'+
       '<label>Файл правил<input id="candidate-yaml" type="file" accept=".yaml,.yml,text/yaml"></label>'+
       '<div>'+button('Сравнить на выборке','rule-preview','primary')+'</div></div>')+
-    section('Скоринг', '<div class="section-body stack"><p>'+esc(d.scoring.note)+'</p><details><summary>Посмотреть коэффициенты</summary><pre>'+
-      esc(JSON.stringify(d.scoring.values,null,2))+'</pre></details></div>')+
-    section('Справочник событий',listTable(['Название','Код','Тип'],d.events.map(e=>[cell(e.label),cell(e.type),e.risk?'Риск':'Событие'])))+'</div>';
+    section('Скоринг', '<div class="section-body stack"><p>'+esc(d.scoring.note)+'</p><details><summary>Коэффициенты</summary>'+
+      kv(d.scoring.values)+'</details></div>')+
+    section('Справочник событий',listTable(['Название','Код','Тип'],d.events.map(e=>[cell(e.label),'<span class="mono">'+cell(e.type)+'</span>',e.risk?status('Риск','bad'):status('Событие')])))+'</div>';
 }
 function audit(d) {
-  return '<div class="stack"><form class="filters" id="filters">'+field('Запись или ИНН','q',controls.get('q')||'')+
+  return '<div class="stack"><form class="filters" id="filters">'+search('q','Поиск по записи или ИНН…','Запись или ИНН')+
     choices('Изменения','kind',[['','Все'],['source','Источники'],['strategy','Стратегии'],['recommendation','Задачи']],controls.get('kind')||'')+
     field('Роль','actor',controls.get('actor')||'')+field('Действие','action',controls.get('action')||'')+
     field('Источник','source',controls.get('source')||'')+field('Статус','status',controls.get('status')||'')+
     field('Причина','reason',controls.get('reason')||'')+dates()+filterButtons+'</form>'+
-    section('Изменения настроек и задач',listTable(['Время','Роль','Действие','Объект','Версии'],d.items.map(r=>[
+    section('Изменения',listTable(['Время','Роль','Действие','Объект','Версии'],d.items.map(r=>[
       formatDate(r.created_at),cell(r.actor),cell(actionsLabels[r.action]||r.action),cell(r.entity_id),textButton('До и после','audit:'+r.id)
     ]),'Изменений в этом срезе нет.')+pager({...d,total:Math.max(d.total,d.decisions_total||0)}))+
-    section('Решения по событиям',listTable(['Запись','ИНН','Событие','Источник','Статус','Причина','Дата'],d.decisions.map(r=>[
+    section('Решения',listTable(['Запись','ИНН','Событие','Источник','Статус','Причина','Дата'],d.decisions.map(r=>[
       textButton(r.id.slice(0,12),'record:event:'+r.id),cell(r.inn),cell(r.event_type),cell(r.source),stateMark(r.status),cell(r.reason_code),formatDate(r.updated_at)
     ])))+
     section('История гипотез',listTable(['Гипотеза','Состояние','Возможность','Дата'],d.hypotheses.map(r=>[
@@ -389,14 +390,12 @@ function audit(d) {
 }
 function reality(d) {
   const item=d.document || d.event || d;
-  const object=d.event||d.document||d;
   return '<div class="stack">'+dl([
     ['Запись','<span class="mono">'+cell(item.id)+'</span>'],['Заголовок',cell(item.title)],['Компания',cell(item.company_name)],
     ['ИНН',cell(item.inn)],['Дата',formatDate(item.event_date||item.published_at,true)],['Источник',link(item.url,item.source)],
     ['Статус',stateMark(item.status)],['Причина',cell(d.explanation||d.reason_label||item.reason_code||d.reason)],
     ['Кто участвовал',cell(item.role)]
-  ])+(item.quote?'<blockquote>'+cell(item.quote)+'</blockquote>':'')+
-    '<details><summary>Данные записи и доказательства</summary><pre>'+esc(JSON.stringify({...d,...object},null,2))+'</pre></details></div>';
+  ])+(item.quote&&!/^\s*</.test(item.quote)?'<blockquote>'+cell(item.quote)+'</blockquote>':'')+'</div>';
 }
 async function inspectRecord(level,id) {
   modal('Запись конвейера','<p class="empty">Загрузка записи…</p><p data-result role="status"></p>');
@@ -423,8 +422,8 @@ async function inspectedList(route, level, title, payload, page=1) {
 async function doAction(action) {
   const [key,id,extra]=action.split(':');
   if (key==='refresh') return refresh();
-  if (key==='page') {
-    setControl('page',id); syncControls(); return refresh();
+  if (key==='page'||key==='sort') {
+    setControl(key,id); if(key==='sort') setControl('page',''); syncControls(); return refresh();
   }
   if (key==='csv') {
     const blob=await api('sources.csv',controls,{csv:true});
@@ -474,11 +473,15 @@ async function doAction(action) {
   }
   if (key==='trend') {
     const t=data.trends[Number(id)];
-    return modal(t.topic,'<pre>'+esc(JSON.stringify(t.payload,null,2))+'</pre>');
+    return modal(t.topic,kv(t.payload));
   }
   if (key==='audit') {
     const event=data.items.find(x=>x.id===Number(id));
-    return modal('Изменение настроек','<div class="stack"><h3>До изменения</h3><pre>'+esc(JSON.stringify(event.before,null,2))+
-      '</pre><h3>После изменения</h3><pre>'+esc(JSON.stringify(event.after,null,2))+'</pre></div>');
+    const flat=x=>Object.fromEntries((function walk(v,p){return v&&typeof v==='object'&&!Array.isArray(v)?Object.entries(v).flatMap(([k,w])=>walk(w,p?p+'.'+k:k)):[[p,Array.isArray(v)?v.join(', '):v]];})(x??{},''));
+    const before=flat(event.before), after=flat(event.after);
+    const keys=[...new Set([...Object.keys(before),...Object.keys(after)])].filter(Boolean);
+    return modal('Изменение настроек',listTable(['Параметр','Было','Стало'],keys.map(k=>[
+      '<span class="mono">'+cell(k)+'</span>',cell(before[k]),String(before[k])===String(after[k])?cell(after[k]):'<b>'+cell(after[k])+'</b>'
+    ]),'Изменений нет.'));
   }
 }
