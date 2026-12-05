@@ -6,1038 +6,660 @@
 <title>Движок событий МСП</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: light;
-  --bg: #f3f1ec; --surface: #ffffff; --surface-2: #f8f6f2; --sunken: #efece5;
-  --line: #e5e0d6; --line-strong: #d6cfc2;
-  --ink: #16181d; --ink-2: #555a65; --ink-3: #8b909a;
-  --accent: #e8590c; --accent-soft: #fdeee4;
-  --sales: #2f5bd3; --sales-soft: #e9eefc;
-  --risk: #d6343c; --risk-soft: #fce9ea;
-  --good: #198754; --warn: #c98a00; --serious: #d9622b;
-  --r-lg: 18px; --r-md: 12px; --r-sm: 8px;
-  --shadow: 0 1px 0 rgba(22,24,29,.03), 0 8px 24px -12px rgba(22,24,29,.10);
-  --hero-bg: #16181d; --hero-ink: #f3f1ec;
-  --ease: cubic-bezier(.2,.7,.2,1);
+  --bg: #ffffff; --soft: #f7f7f8; --track: #f0f0f2;
+  --line: #e7e7ea; --line-2: #d9d9de;
+  --ink: #111214; --ink-2: #5f636b; --ink-3: #90949c;
+  --green: #16803c; --green-bg: #effaf2; --green-line: #bfe6cb;
+  --red: #d22f2f; --red-bg: #fdf1f1; --red-line: #f4c7c7;
+  --amber: #a86208; --amber-bg: #fdf7ea; --amber-line: #f0dbad;
+  --gray-bg: #f6f6f7;
+  --r: 10px; --r-sm: 7px;
   --sans: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #0d0f13; --surface: #14171d; --surface-2: #181c23; --sunken: #10131a;
-    --line: #232832; --line-strong: #2f3542;
-    --ink: #eceef2; --ink-2: #a2a7b2; --ink-3: #6c7280;
-    --accent: #ff7a2f; --accent-soft: #2b1a10;
-    --sales: #7096ff; --sales-soft: #18213a;
-    --risk: #ff676d; --risk-soft: #3a1a1d;
-    --good: #3ccf86; --warn: #f0b429; --serious: #ff8a4c;
-    --shadow: 0 1px 0 rgba(255,255,255,.02), 0 10px 30px -14px rgba(0,0,0,.6);
-    --hero-bg: #1a1e27; --hero-ink: #eceef2;
-  }
-}
 * { box-sizing: border-box; }
-html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); font-feature-settings: "ss01", "cv11"; }
-button { font: inherit; color: inherit; }
-a { color: inherit; text-decoration: none; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-.num { font-variant-numeric: tabular-nums; }
-.mono { font-family: var(--mono); }
+html { -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-2); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px 64px; }
 
-/* ── Шапка ─────────────────────────────────────────── */
-.top { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
-  background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
-.top-in { max-width: 1480px; margin: 0 auto; padding: 12px 32px; display: flex; align-items: center; gap: 24px; }
-.brand { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-.mark { width: 30px; height: 30px; border-radius: 9px; background: var(--ink); display: grid; place-items: center; position: relative; overflow: hidden; }
-.mark::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
-.brand b { font-weight: 650; font-size: 15px; letter-spacing: -.01em; display: block; line-height: 1.15; }
-.brand small { color: var(--ink-3); font-size: 12px; display: block; }
-.ticker { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
-.ticker-track { display: inline-flex; gap: 28px; white-space: nowrap; animation: marquee 48s linear infinite; padding-left: 8%; }
-.ticker:hover .ticker-track { animation-play-state: paused; }
-.ticker span { font-size: 12.5px; color: var(--ink-2); }
-.ticker span b { font-family: var(--mono); font-weight: 500; color: var(--ink); margin-left: 6px; font-size: 12px; }
-@keyframes marquee { to { transform: translateX(-50%); } }
-.live { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 12.5px; color: var(--ink-2); flex-shrink: 0; transition: border-color .3s, color .3s; }
-.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); position: relative; }
-.live.on { color: var(--ink); border-color: color-mix(in srgb, var(--good) 35%, var(--line)); }
-.live.on .dot { background: var(--good); }
-.live.on .dot::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--good); animation: ping 1.8s var(--ease) infinite; }
-@keyframes ping { 0% { transform: scale(.5); opacity: .8; } 100% { transform: scale(1.6); opacity: 0; } }
+/* Шапка и вкладки */
+header { padding: 26px 0 0; }
+header h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+.tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin-top: 18px; }
+.tabs button { position: relative; border: 0; background: none; padding: 10px 0 12px; color: var(--ink-3); font-weight: 500; display: inline-flex; gap: 7px; align-items: baseline; }
+.tabs button:hover { color: var(--ink-2); }
+.tabs button.on { color: var(--ink); }
+.tabs button.on::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ink); border-radius: 2px; }
+.tabs .c, .seg .c { font: 12px var(--mono); color: var(--ink-3); }
+main { padding-top: 24px; }
+.view[hidden] { display: none; }
 
-/* ── Каркас ────────────────────────────────────────── */
-.wrap { max-width: 1480px; margin: 0 auto; padding: 0 32px 64px; }
+/* Карточки */
+.card { border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.card + .card { margin-top: 16px; }
+.card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 18px 20px 0; }
+.card-h h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.card-h small { color: var(--ink-3); font-size: 13px; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 20px 0; }
 
-.hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 32px; align-items: end; padding: 44px 0 28px; }
-.eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
-.eyebrow::before { content: ""; width: 18px; height: 1.5px; background: currentColor; }
-.hero h1 { font-size: clamp(34px, 4.2vw, 56px); line-height: 1.02; letter-spacing: -.035em; font-weight: 650; margin: 14px 0 14px; text-wrap: balance; }
-.hero h1 em { font-style: normal; color: var(--ink-3); }
-.hero p { margin: 0; max-width: 560px; color: var(--ink-2); font-size: 15.5px; line-height: 1.55; text-wrap: pretty; }
-.formula { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
-.formula span { font-size: 12.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink-2); background: var(--surface); }
-.formula i { font-style: normal; color: var(--ink-3); align-self: center; font-size: 13px; }
-.registry { background: var(--hero-bg); color: var(--hero-ink); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 26px 28px; position: relative; overflow: hidden; }
-.registry::after { content: ""; position: absolute; right: -60px; top: -60px; width: 220px; height: 220px; border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 55%, transparent), transparent 70%); opacity: .55; filter: blur(8px); }
-.registry .k { font-size: 12.5px; opacity: .65; position: relative; z-index: 1; }
-.registry .v { font-size: clamp(40px, 4.6vw, 64px); font-weight: 600; letter-spacing: -.04em; line-height: 1; margin: 8px 0 10px; position: relative; z-index: 1; }
-.registry .s { font-size: 13px; opacity: .7; position: relative; z-index: 1; max-width: 360px; }
+/* Сегменты */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { position: relative; border: 0; background: none; padding: 7px 14px; color: var(--ink-2); display: inline-flex; gap: 7px; align-items: baseline; font-size: 13.5px; white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button:hover { color: var(--ink); background: var(--soft); }
+.seg button.on { color: var(--ink); font-weight: 600; }
+.seg button.on::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; background: var(--ink); border-radius: 2px 2px 0 0; }
 
-/* Воронка конвейера */
-.funnel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); overflow: hidden; }
-.stage { padding: 18px 22px 20px; position: relative; border-right: 1px solid var(--line); }
-.stage:last-child { border-right: 0; }
-.stage:not(:last-child)::after { content: ""; position: absolute; right: -7px; top: 50%; width: 12px; height: 12px; background: var(--surface); border-top: 1px solid var(--line); border-right: 1px solid var(--line); transform: translateY(-50%) rotate(45deg); z-index: 1; }
-.stage .step { font: 500 11px var(--mono); color: var(--ink-3); letter-spacing: .04em; }
-.stage .k { font-size: 13px; color: var(--ink-2); margin-top: 6px; display: flex; align-items: center; gap: 7px; }
-.stage .v { font-size: 30px; font-weight: 600; letter-spacing: -.03em; margin-top: 2px; }
-.stage .gauge { height: 4px; border-radius: 4px; background: var(--sunken); margin-top: 12px; overflow: hidden; }
-.stage .gauge b { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--ink-2); transition: width 1.1s var(--ease); }
-.stage.sales .gauge b { background: var(--sales); }
-.stage.risk .gauge b { background: var(--risk); }
-.stage.filtered .gauge b { background: var(--ink-3); }
-.stage .sub { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
-.sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+/* Поиск */
+.search { position: relative; display: block; margin: 14px 20px 0; }
+.search svg { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--ink-3); pointer-events: none; }
+.search input { width: 100%; padding: 9px 12px 9px 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font-size: 14px; }
+.search input::placeholder { color: var(--ink-3); }
+.search input:focus { outline: none; border-color: var(--line-2); box-shadow: 0 0 0 3px var(--track); }
 
-.grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; margin-top: 24px; align-items: start; }
+/* Бейджи и чипы */
+.badge { display: inline-flex; align-items: center; font-size: 12px; font-weight: 500; line-height: 1; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--gray-bg); color: var(--ink-2); white-space: nowrap; }
+.badge.green { color: var(--green); background: var(--green-bg); border-color: var(--green-line); }
+.badge.red { color: var(--red); background: var(--red-bg); border-color: var(--red-line); }
+.badge.amber { color: var(--amber); background: var(--amber-bg); border-color: var(--amber-line); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line-2); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 3px 9px; font-size: 12.5px; line-height: 1.4; }
+button.chip:hover { border-color: var(--ink-3); background: var(--soft); }
 
-.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); }
-.panel-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 20px 4px; }
-.panel-h h2 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-.panel-h small { color: var(--ink-3); font-size: 12px; }
+/* Сигналы */
+.list { margin-top: 14px; }
+.sig { padding: 16px 20px; border-top: 1px solid var(--line); display: grid; gap: 4px; cursor: pointer; }
+.sig:hover { background: var(--soft); }
+.ln { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-width: 0; }
+.ln > :first-child { min-width: 0; }
+.sig .type { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.sig .type span { color: var(--ink-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.score { font: 600 20px var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.pos { color: var(--green); } .neg { color: var(--red); }
+.sig .name { font-weight: 600; font-size: 15px; margin-top: 4px; }
+.sig .amt { font: 500 14px var(--mono); white-space: nowrap; }
+.sig .meta { color: var(--ink-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 14px; }
+.sig .chips { margin-top: 8px; }
+.more { display: block; width: calc(100% - 40px); margin: 0 20px 16px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--ink-2); font-size: 13px; }
+.more:hover { background: var(--soft); color: var(--ink); }
+.note { color: var(--ink-3); font-size: 12.5px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+.empty { padding: 48px 20px; text-align: center; color: var(--ink-3); border-top: 1px solid var(--line); }
 
-/* ── Лента ─────────────────────────────────────────── */
-.feed-panel { min-width: 0; }
-#feed { border-radius: 0 0 var(--r-lg) var(--r-lg); }
-.toolbar { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.feed-title { font-size: 15px; font-weight: 600; padding-left: 4px; margin-right: 4px; }
-.feed-title small { color: var(--ink-3); font-weight: 400; margin-left: 6px; font-size: 13px; }
-.seg { position: relative; display: inline-flex; background: var(--sunken); border-radius: 10px; padding: 3px; }
-.seg button { position: relative; z-index: 1; border: 0; background: transparent; color: var(--ink-2); padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; transition: color .2s; display: inline-flex; gap: 6px; align-items: center; }
-.seg button.on { color: var(--ink); }
-.seg button .c { font: 11px var(--mono); color: var(--ink-3); }
-.seg .pill { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 0 0 1px var(--line); transition: transform .35s var(--ease), width .35s var(--ease); }
-.search { margin-left: auto; position: relative; display: flex; align-items: center; }
-.search svg { position: absolute; left: 11px; width: 15px; height: 15px; color: var(--ink-3); pointer-events: none; }
-.search input { width: 280px; padding: 8px 36px 8px 33px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13.5px; transition: border-color .2s, box-shadow .2s, width .3s var(--ease); }
-.search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); width: 320px; }
-.search kbd { position: absolute; right: 9px; font: 11px var(--mono); color: var(--ink-3); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; background: var(--surface-2); }
+/* Новости */
+.drop { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; padding: 30px 20px; border: 1.5px dashed var(--line-2); border-radius: var(--r); background: none; text-align: center; transition: background .15s, border-color .15s; }
+.drop:hover, .drop.over { background: var(--soft); border-color: var(--ink-3); }
+.drop svg { width: 22px; height: 22px; color: var(--ink-2); margin-bottom: 6px; }
+.drop b { font-size: 15px; }
+.drop span { color: var(--ink-3); font-size: 13px; }
+.drop + .card { margin-top: 16px; }
+table { width: 100%; border-collapse: collapse; margin-top: 14px; table-layout: fixed; }
+th { text-align: left; font-size: 12.5px; font-weight: 500; color: var(--ink-3); padding: 10px 12px; border-top: 1px solid var(--line); }
+th:first-child, td:first-child { padding-left: 20px; }
+th:last-child, td:last-child { padding-right: 20px; }
+td { padding: 14px 12px; border-top: 1px solid var(--line); vertical-align: top; font-size: 13.5px; }
+tbody tr { cursor: pointer; }
+tbody tr:hover td { background: var(--soft); }
+td .t { font-weight: 600; margin-top: 8px; }
+td .d, td .why { color: var(--ink-2); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+td .d { margin-top: 2px; }
+td .co { font-weight: 500; }
+td .inn { font: 12.5px var(--mono); color: var(--ink-3); margin-top: 2px; }
+.c-ev { width: 40%; } .c-co { width: 22%; } .c-dec { width: 21%; } .c-src { width: 17%; }
 
-#feed { max-height: calc(100vh - 140px); overflow: auto; overscroll-behavior: contain; }
-.rec { display: grid; grid-template-columns: 3px minmax(0, 1fr) auto; gap: 0 18px; padding: 18px 20px 16px 0; border-bottom: 1px solid var(--line); position: relative; transition: background .25s; }
-.rec:hover { background: var(--surface-2); }
-.rec .rail { background: var(--sales); border-radius: 0 3px 3px 0; opacity: .9; }
-.rec.risk .rail { background: var(--risk); }
-.rec.retraction .rail { background: repeating-linear-gradient(180deg, var(--ink-3) 0 4px, transparent 4px 8px); }
-.rec .r1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.tag { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 6px; background: var(--sales-soft); color: var(--sales); }
-.rec.risk .tag { background: var(--risk-soft); color: var(--risk); }
-.rec.retraction .tag { background: var(--sunken); color: var(--ink-2); }
-.rec time { font-size: 12px; color: var(--ink-3); }
-.rec .fresh { font: 500 10.5px var(--mono); letter-spacing: .06em; color: var(--accent); text-transform: uppercase; }
-.rec h3 { margin: 8px 0 0; font-size: 15.5px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
-.ids { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
-.ids > span + span::before { content: "·"; margin-right: 12px; color: var(--ink-3); }
-.inn { display: inline-flex; align-items: center; gap: 6px; font: 500 12px var(--mono); color: var(--ink); background: var(--sunken); border: 1px solid transparent; padding: 2px 8px; border-radius: 6px; cursor: pointer; transition: border-color .2s, background .2s; }
-.inn:hover { border-color: var(--line-strong); background: var(--surface); }
-.inn svg { width: 12px; height: 12px; color: var(--ink-3); }
-.rec .headline { margin: 10px 0 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 820px; }
-.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
-.chip { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 500; padding: 5px 11px 5px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); cursor: help; transition: border-color .2s, transform .2s var(--ease); }
-.chip:hover { border-color: var(--sales); transform: translateY(-1px); }
-.chip svg { width: 13px; height: 13px; color: var(--sales); }
-.chip.risk svg { color: var(--risk); }
-.chip.risk:hover { border-color: var(--risk); }
-.meta { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; margin-top: 12px; font-size: 12px; color: var(--ink-3); }
-.conf { display: inline-flex; align-items: center; gap: 8px; }
-.conf .bars { display: inline-flex; gap: 2px; }
-.conf .bars i { width: 4px; height: 10px; border-radius: 1px; background: var(--line-strong); }
-.conf .bars i.f { background: var(--good); }
-.conf.mid .bars i.f { background: var(--warn); }
-.conf b { color: var(--ink); font-weight: 500; font-family: var(--mono); font-size: 11.5px; }
-.meta a { color: var(--ink-2); border-bottom: 1px solid var(--line-strong); transition: color .2s, border-color .2s; }
-.meta a:hover { color: var(--accent); border-color: var(--accent); }
-.why-btn { margin-left: auto; border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 2px 4px; display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; }
-.why-btn:hover { color: var(--accent); }
-.why-btn svg { width: 14px; height: 14px; transition: transform .3s var(--ease); }
-.rec.open .why-btn svg { transform: rotate(180deg); }
-.explain { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .4s var(--ease); }
-.rec.open .explain { grid-template-rows: 1fr; }
-.explain > div { overflow: hidden; }
-.explain .in { margin-top: 12px; padding: 14px 16px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); }
-.rec:hover .explain .in { background: var(--surface); }
-.explain ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; counter-reset: s; }
-.explain li { display: grid; grid-template-columns: 22px 1fr; font-size: 13px; color: var(--ink-2); counter-increment: s; }
-.explain li::before { content: counter(s); font: 500 11px var(--mono); color: var(--ink-3); padding-top: 2px; }
-.explain li b { color: var(--ink); font-family: var(--mono); font-weight: 500; font-size: 12px; }
-.explain .desc { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-2); line-height: 1.55; }
-.explain details { margin-top: 10px; font-size: 12px; }
-.explain summary { cursor: pointer; color: var(--ink-3); }
-pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-radius: var(--r-sm); overflow: auto; font: 11.5px/1.5 var(--mono); max-height: 280px; color: var(--ink-2); }
-.amount { text-align: right; padding-top: 2px; min-width: 120px; }
-.amount .v { font-size: 22px; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; }
-.amount .v small { font-size: 13px; color: var(--ink-3); font-weight: 500; margin-left: 3px; letter-spacing: 0; }
-.amount .k { font-size: 11.5px; color: var(--ink-3); }
+/* Аналитика */
+.reg { padding: 20px; }
+.reg .k { color: var(--ink-3); font-size: 13px; }
+.reg .v { font: 600 40px/1.1 var(--mono); letter-spacing: -.03em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.reg .s { color: var(--ink-3); font-size: 13px; }
+.halves { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+.halves > div { padding: 18px 20px; }
+.halves > div + div { border-left: 1px solid var(--line); }
+.halves .k { display: flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 13px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.halves .v { font: 600 28px/1.15 var(--mono); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.halves .s { color: var(--ink-3); font-size: 13px; }
 
-.rec.reveal { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
-@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-.rec.new { animation: drop .7s var(--ease) both; }
-.rec.new::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, var(--accent-soft), transparent 70%); animation: glow 2.6s ease-out forwards; }
-@keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
-@keyframes glow { from { opacity: 1; } to { opacity: 0; } }
+.road { list-style: none; margin: 0; padding: 18px 20px 6px; }
+.road li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding-bottom: 18px; }
+.road li:not(:last-child)::before { content: ""; position: absolute; left: 13.5px; top: 28px; bottom: 0; width: 1px; background: var(--line-2); }
+.road .n { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font: 500 12px var(--mono); color: var(--ink-2); background: var(--bg); align-self: start; }
+.road .nm { font-weight: 600; align-self: start; padding-top: 3px; }
+.road .ms { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.metric { display: inline-flex; align-items: baseline; gap: 8px; border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.metric b { font: 600 13px var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 
-.empty { padding: 72px 24px; text-align: center; color: var(--ink-3); }
-.empty b { display: block; color: var(--ink); font-weight: 600; font-size: 15px; margin-bottom: 4px; }
-.skel { padding: 20px; display: grid; gap: 22px; }
-.skel div { height: 74px; border-radius: var(--r-md); background: linear-gradient(90deg, var(--sunken) 30%, var(--surface-2) 50%, var(--sunken) 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
-@keyframes shimmer { to { background-position: -300% 0; } }
+.types { padding: 10px 20px 18px; }
+.trow { padding: 10px 8px; margin: 0 -8px; border-radius: 7px; }
+.trow .ln span { font-size: 13.5px; }
+.trow .val { font: 600 13.5px var(--mono); }
+.track { height: 4px; background: var(--track); border-radius: 4px; margin-top: 7px; overflow: hidden; }
+.track i { display: block; height: 100%; border-radius: 4px; }
+.trow.flash { animation: flash 1.6s ease-out 1; }
+@keyframes flash { 0%, 30% { background: #fff3c4; } 100% { background: transparent; } }
 
-/* ── Боковая колонка ───────────────────────────────── */
-.side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; position: sticky; top: 79px; min-width: 0; }
-.chart { padding: 10px 20px 20px; display: grid; gap: 4px; }
-.brow { display: grid; grid-template-columns: minmax(0, 1fr) 36px; gap: 4px 10px; padding: 6px 0; cursor: default; }
-.brow .lbl { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
-.brow .val { text-align: right; font: 500 12.5px var(--mono); color: var(--ink); }
-.brow .track { grid-column: 1 / -1; height: 6px; border-radius: 6px; background: var(--sunken); overflow: hidden; }
-.brow .fill { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--sales); transition: width .9s var(--ease); }
-.brow.risk .fill { background: var(--risk); }
-.brow:hover .lbl { color: var(--ink); }
-.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-3); }
-.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.stackbar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin: 16px 20px 0; }
+.stackbar i { display: block; height: 100%; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding: 12px 20px 16px; }
+.legend div { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 44px; gap: 10px; align-items: center; padding: 6px 0; font-size: 13.5px; }
+.legend .sq { width: 10px; height: 10px; border-radius: 2px; }
+.legend span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.legend b { font: 600 13px var(--mono); }
+.legend em { font: 12.5px var(--mono); font-style: normal; color: var(--ink-3); text-align: right; }
 
-.sources { padding: 8px 20px 18px; }
-.stack { display: flex; height: 10px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 8px 0 14px; }
-.stack i { display: block; height: 100%; transition: flex-grow .9s var(--ease); }
-.src-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 16px; }
-.src-list div { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-2); min-width: 0; }
-.src-list div span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.src-list b { font: 500 12px var(--mono); color: var(--ink); }
-.stages-list { grid-template-columns: minmax(0, 1fr); }
-.stages-list .h { color: var(--ink-3); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; margin-top: 6px; }
+/* Модалки */
+dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); box-shadow: 0 24px 60px -20px rgba(17, 18, 20, .35); }
+dialog::backdrop { background: rgba(17, 18, 20, .38); }
+.m-in { padding: 22px 24px 24px; position: relative; }
+.x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font-size: 20px; line-height: 1; }
+.x:hover { background: var(--soft); color: var(--ink); }
+.m-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-right: 36px; color: var(--ink-2); font-size: 13px; }
+dialog h2 { margin: 12px 0 4px; font-size: 19px; font-weight: 600; letter-spacing: -.01em; line-height: 1.3; }
+.m-sub { color: var(--ink-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 14px; }
+.m-nums { display: flex; gap: 28px; margin: 18px 0 4px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.m-nums .k { color: var(--ink-3); font-size: 12.5px; }
+.m-nums .v { font: 600 18px var(--mono); }
+.m-sec { margin-top: 18px; }
+.m-sec > .k { color: var(--ink-3); font-size: 12.5px; margin-bottom: 6px; }
+blockquote { margin: 0; padding: 10px 14px; border-left: 2px solid var(--line-2); background: var(--soft); border-radius: 0 7px 7px 0; color: var(--ink-2); font-size: 13.5px; }
+.trg { display: grid; gap: 10px; }
+.trg div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+.trg b { font-weight: 500; }
+.trg small { grid-column: 1 / -1; color: var(--ink-2); font-size: 13px; }
+.src a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.src a:hover { text-decoration-color: var(--ink); }
+form.ingest { display: grid; gap: 12px; margin-top: 16px; }
+form.ingest label { display: grid; gap: 5px; font-size: 13px; color: var(--ink-2); }
+form.ingest input, form.ingest textarea, form.ingest select { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; background: var(--bg); color: var(--ink); font-size: 14px; }
+form.ingest textarea { min-height: 160px; resize: vertical; }
+form.ingest input:focus, form.ingest textarea:focus, form.ingest select:focus { outline: none; border-color: var(--line-2); box-shadow: 0 0 0 3px var(--track); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.btn { border: 1px solid var(--line-2); background: var(--bg); border-radius: 8px; padding: 8px 14px; font-weight: 500; }
+.btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.btn:disabled { opacity: .5; cursor: default; }
+.result { margin-top: 16px; display: grid; gap: 8px; }
+.result .row { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; }
 
-.log-tabs { display: flex; gap: 4px; padding: 10px 16px 8px; flex-wrap: wrap; }
-.log-tabs button { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); padding: 3px 10px; border-radius: 999px; cursor: pointer; font-size: 12px; transition: all .2s; }
-.log-tabs button.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-.log-tabs button span { font-family: var(--mono); font-size: 11px; opacity: .7; margin-left: 4px; }
-#log { max-height: 420px; overflow: auto; border-top: 1px solid var(--line); }
-.lg { padding: 11px 20px; border-bottom: 1px solid var(--line); font-size: 12.5px; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; }
-.lg:last-child { border-bottom: 0; }
-.lg .ic { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; margin-top: 1px; color: #fff; }
-.s-confirmed .ic { background: var(--good); }
-.s-pending .ic { background: var(--warn); }
-.s-rejected .ic { background: var(--risk); }
-.s-unresolved .ic, .s-not_msp .ic, .s-suppressed .ic, .s-duplicate .ic { background: var(--ink-3); }
-.lg .t { font-weight: 500; color: var(--ink); }
-.lg .t small { font-weight: 400; color: var(--ink-3); margin-left: 6px; }
-.lg .c { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lg .why { color: var(--ink-3); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-
-#tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 12px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .15s; z-index: 30; max-width: 300px; box-shadow: 0 10px 30px -10px rgba(0,0,0,.4); }
-#tip.on { opacity: 1; transform: none; }
-#toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 13px; opacity: 0; transition: all .35s var(--ease); z-index: 40; pointer-events: none; display: flex; gap: 8px; align-items: center; }
-#toast.on { opacity: 1; transform: translate(-50%, 0); }
-#toast svg { width: 16px; height: 16px; color: var(--good); }
-
-.foot { margin-top: 40px; display: flex; justify-content: space-between; gap: 16px; color: var(--ink-3); font-size: 12px; border-top: 1px solid var(--line); padding-top: 18px; flex-wrap: wrap; }
-
-@media (max-width: 1180px) {
-  .grid { grid-template-columns: 1fr; }
-  .side { position: static; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-  .hero { grid-template-columns: 1fr; }
+@media (max-width: 760px) {
+  .wrap { padding: 0 16px 48px; }
+  .tabs { gap: 20px; overflow-x: auto; }
+  .bar { padding: 14px 16px 0; }
+  .search { margin: 12px 16px 0; }
+  .seg { max-width: 100%; overflow-x: auto; }
+  .sig { padding: 14px 16px; }
+  .halves { grid-template-columns: 1fr; }
+  .halves > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .road li { grid-template-columns: 28px minmax(0, 1fr); }
+  .road .ms { grid-column: 2; justify-content: flex-start; }
+  .legend { grid-template-columns: 1fr; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  thead { display: none; }
+  tbody tr { border-top: 1px solid var(--line); padding: 12px 16px; }
+  td, td:first-child, td:last-child { border: 0; padding: 3px 0; }
 }
-@media (max-width: 860px) {
-  .wrap, .top-in { padding-left: 16px; padding-right: 16px; }
-  .ticker { display: none; }
-  .brand small, #liveTxt { display: none; }
-  .top-in { justify-content: space-between; }
-  .funnel { grid-template-columns: repeat(2, 1fr); }
-  .stage { border-bottom: 1px solid var(--line); }
-  .stage::after { display: none; }
-  .search, .search input, .search input:focus { width: 100%; margin-left: 0; }
-  .rec { grid-template-columns: 3px minmax(0, 1fr); }
-  .amount { grid-column: 2; text-align: left; margin-top: 10px; }
-}
-
-/* --- Почему нет сигнала ----------------------------------------------------------------- */
-.diag { margin-top: 24px; }
-.diag-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 12px 20px 4px; font-size: 13px; color: var(--ink-2); }
-.diag-filters input, .diag-filters select { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 9px; }
-.diag-filters label { display: inline-flex; align-items: center; gap: 6px; }
-.diag-filters .chk input { accent-color: var(--risk); }
-.diag-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border-top: 1px solid var(--line); margin-top: 12px; }
-.diag-cols > div { padding: 14px 20px 18px; min-width: 0; }
-.diag-cols > div + div { border-left: 1px solid var(--line); }
-.diag-cols h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
-.diag-cols h3 small { color: var(--ink-3); font-weight: 400; font-size: 12px; }
-.diag-cols .hint { color: var(--ink-3); font-size: 12px; margin-bottom: 8px; }
-.dr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 10px; border-radius: var(--r-sm); cursor: pointer; border: 1px solid transparent; transition: background .15s, border-color .15s; }
-.dr:hover { background: var(--surface-2); }
-.dr.on { background: var(--sunken); border-color: var(--line-strong); }
-.dr .l { font-size: 13.5px; color: var(--ink); }
-.dr .l .st { font: 10.5px var(--mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
-.dr .w { grid-column: 1; font-size: 12px; color: var(--ink-3); }
-.dr .n { grid-row: 1 / span 2; grid-column: 2; align-self: center; font: 600 18px var(--mono); color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-.dr.ok .n { color: var(--good); } .dr.flag .n { color: var(--warn); }
-.dr.ok .l::before { content: "✓ "; color: var(--good); } .dr.flag .l::before { content: "⚠ "; color: var(--warn); }
-.diag-cases { border-top: 1px solid var(--line); }
-.diag-cases:empty { display: none; }
-.dc-h { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 20px 6px; gap: 12px; }
-.dc-h b { font-size: 14px; } .dc-h small { color: var(--ink-3); font-size: 12px; }
-.dc { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 20px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13px; }
-.dc:hover { background: var(--surface-2); } .dc.on { background: var(--sunken); }
-.dc time { font: 12px var(--mono); color: var(--ink-3); } .dc .t { color: var(--ink); } .dc .m { color: var(--ink-3); font-size: 12px; }
-.dc .src { color: var(--ink-2); font-size: 12px; white-space: nowrap; }
-.pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 20px 16px; font-size: 12.5px; color: var(--ink-3); }
-.pager button { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--r-sm); padding: 5px 10px; cursor: pointer; }
-.pager button:disabled { opacity: .4; cursor: default; }
-.dcard { margin: 0 20px 18px; padding: 16px 18px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-md); font-size: 13px; }
-.dcard:empty { display: none; }
-.dcard h4 { margin: 0 0 8px; font-size: 15px; }
-.dcard dl { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; margin: 10px 0; }
-.dcard dt { color: var(--ink-3); } .dcard dd { margin: 0; color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
-.dcard .why { padding: 10px 12px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--ink); margin: 8px 0; }
-.dcard .why.ok { background: var(--sales-soft); }
-.dcard blockquote { margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--surface); color: var(--ink-2); }
-.dcard .txt { max-height: 180px; overflow: auto; white-space: pre-wrap; color: var(--ink-2); background: var(--surface); padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--line); }
-.dcard .evs { display: grid; gap: 6px; margin-top: 8px; }
-.dcard .evs a, .dcard a.link { color: var(--sales); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-@media (max-width: 900px) { .diag-cols { grid-template-columns: 1fr; } .diag-cols > div + div { border-left: 0; border-top: 1px solid var(--line); } .dc { grid-template-columns: 1fr; } .dcard dl { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
-}
-
-.activity { margin: 0 0 24px; }
-.activity-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); margin: 14px 20px; border-block: 1px solid var(--line); }
-.activity-summary div { padding: 10px 12px; }
-.activity-summary b { display: block; font-size: 19px; margin-top: 5px; }
-.activity-summary small { color: var(--ink-2); }
-.activity-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 20px; padding: 4px 20px 14px; }
-.activity h3 { margin: 9px 0; font-size: 14px; }
-.activity-ladder { display: grid; gap: 6px; }
-.activity-step { display: grid; grid-template-columns: minmax(135px,1fr) minmax(40px,1.2fr) 40px; align-items: center; gap: 8px; font-size: 13px; }
-.activity-step .track { height: 7px; background: var(--surface-2); border-radius: 6px; }
-.activity-step i { display: block; height: 100%; background: var(--sales); border-radius: 6px; }
-.activity-step b { text-align: right; }
-.activity-details { padding: 0 20px 14px; }
-.activity-scroll { overflow-x: auto; margin-block: 9px; }
-.activity table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.activity th, .activity td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: right; white-space: nowrap; }
-.activity th:first-child, .activity td:first-child { text-align: left; }
-.activity summary { font-weight: 600; cursor: pointer; }
-.activity .loss-count { float: right; }
-.activity-note { color: var(--ink-2); margin: 8px 0; font-size: 12px; }
-@media (max-width: 700px) { .activity-grid { grid-template-columns: 1fr; } }
-.workbench-links{display:flex;gap:12px;flex-shrink:0;font-size:12px;align-items:center}
-.workbench-links a{color:inherit;text-underline-offset:3px}
-.workbench-links a:hover{text-decoration:underline}
-@media(max-width:850px){.top .ticker{display:none}.workbench-links{flex-wrap:wrap;justify-content:flex-end;gap:5px 10px}}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="top-in">
-    <div class="brand">
-      <div class="mark" aria-hidden="true"></div>
-      <div><b>Event Intelligence</b><small>Движок событий МСП · кейс ПСБ</small></div>
-    </div>
-    <div class="ticker" aria-label="Документы по источникам"><div class="ticker-track" id="ticker"></div></div>
-    <nav class="workbench-links" aria-label="Рабочие места">
-      <a href="/manager/desk">АРМ менеджера</a>
-      <a href="/admin/overview">АРМ администратора</a>
-    </nav>
-    <div class="live" id="live" role="status"><span class="dot"></span><span id="liveTxt">подключение…</span></div>
-  </div>
-</header>
-
 <div class="wrap">
-  <section class="hero">
-    <div>
-      <span class="eyebrow">Открытые данные в реальном времени</span>
-      <h1>Каждое событие в бизнесе клиента — <em>повод для предложения банка</em></h1>
-      <p>Движок читает реестры, закупки и СМИ, находит значимые события, привязывает их к ИНН из реестра МСП, проверяет достоверность и выдаёт готовый сигнал менеджеру.</p>
-      <div class="formula"><span>ИНН</span><i>+</i><span>событие</span><i>+</i><span>продуктовый триггер или риск-сигнал</span></div>
-    </div>
-    <div class="registry">
-      <div class="k">Компаний в реестре МСП под наблюдением</div>
-      <div class="v num" id="tCompanies">0</div>
-      <div class="s">Каждая запись потока сверяется с этим реестром ФНС, прежде чем стать сигналом.</div>
-    </div>
-  </section>
+  <header>
+    <h1>Движок событий МСП</h1>
+    <nav class="tabs" id="tabs" role="tablist">
+      <button data-tab="signals" role="tab">Сигналы <span class="c" id="tcSignals"></span></button>
+      <button data-tab="news" role="tab">Новости <span class="c" id="tcNews"></span></button>
+      <button data-tab="analytics" role="tab">Аналитика</button>
+    </nav>
+  </header>
 
-  <section class="funnel" aria-label="Конвейер обработки">
-    <div class="stage"><div class="step">01 · СБОРЩИК</div><div class="k">Входных документов</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
-    <div class="stage"><div class="step">02 · ФИЛЬТР + ПАРСЕР</div><div class="k">Событий компаний</div><div class="v num" id="tEvents">0</div><div class="gauge"><b id="gEvents"></b></div><div class="sub" id="sEvents">&nbsp;</div></div>
-    <div class="stage filtered"><div class="step">03 · МАППЕР + ВАЛИДАТОР</div><div class="k">Отсеяно проверкой</div><div class="v num" id="tFiltered">0</div><div class="gauge"><b id="gFiltered"></b></div><div class="sub" id="sFiltered">&nbsp;</div></div>
-    <div class="stage sales"><div class="step">04 · ПРАВИЛА</div><div class="k"><i class="sw" style="background:var(--sales)"></i>Сигналы продаж</div><div class="v num" id="tSales">0</div><div class="gauge"><b id="gSales"></b></div><div class="sub" id="sSales">&nbsp;</div></div>
-    <div class="stage risk"><div class="step">05 · ПРАВИЛА · РИСКИ</div><div class="k"><i class="sw" style="background:var(--risk)"></i>Риск-сигналы</div><div class="v num" id="tRisk">0</div><div class="gauge"><b id="gRisk"></b></div><div class="sub" id="sRisk">&nbsp;</div></div>
-  </section>
-
-  <section class="panel activity" aria-labelledby="activityHeading">
-    <div class="panel-h"><h2 id="activityHeading">Путь к продуктовому предложению</h2><small id="activityStatus" aria-live="polite"></small></div>
-    <form class="diag-filters" id="activityFilters">
-      <label>Период <select name="period">
-        <option value="all">Всё время</option><option value="24h">Последние 24 часа</option><option value="cycle">Последний цикл сбора</option>
-      </select></label>
-      <label>Источники <select name="group"><option value="">Все</option></select></label>
-    </form>
-    <div class="activity-summary" id="activitySummary"></div>
-    <div class="activity-grid">
-      <div><h3>Продуктовые события</h3><div class="activity-ladder" id="activityLadder"></div></div>
-      <div><h3>Причины потерь</h3><div id="activityLosses"></div></div>
-    </div>
-    <details class="activity-details"><summary>Разбивка по источникам</summary><div id="activityTable" class="activity-scroll"></div></details>
-    <details class="activity-details"><summary>Доступность источников</summary><div id="activityHealth" class="activity-scroll"></div></details>
-    <details class="activity-details"><summary>Распределение Product Score</summary><div id="activityScores"></div></details>
-  </section>
-
-  <section class="panel activity" aria-labelledby="radarHeading">
-    <div class="panel-h"><h2 id="radarHeading">Радар возможностей</h2><small id="radarStatus" aria-live="polite"></small></div>
-    <details class="activity-details" id="radarPanel"><summary>Гипотезы и доказательства</summary><div id="radarRows"></div></details>
-    <details class="activity-details"><summary>Динамика тем и очередь проверки</summary><div id="radarMeta"></div></details>
-  </section>
-
-  <div class="grid">
-    <section class="panel feed-panel">
-      <div class="toolbar">
-        <div class="feed-title">Поток сигналов<small class="num" id="feedCount"></small></div>
-        <div class="seg" id="filter">
-          <span class="pill" aria-hidden="true"></span>
-          <button data-f="all">Все</button>
-          <button data-f="sales" class="on">Продажи <span class="c" id="cSales"></span></button>
-          <button data-f="risk">Риски <span class="c" id="cRisk"></span></button>
-          <button data-f="retraction">Отзывы <span class="c" id="cRetr"></span></button>
+  <main>
+    <!-- Сигналы -->
+    <section class="view" id="v-signals">
+      <div class="card">
+        <div class="bar">
+          <div class="seg" id="sigFilter">
+            <button data-f="all" class="on">Все <span class="c" data-c="all"></span></button>
+            <button data-f="sales">Продажи <span class="c" data-c="sales"></span></button>
+            <button data-f="risk">Риски <span class="c" data-c="risk"></span></button>
+            <button data-f="retraction">Отзывы <span class="c" data-c="retraction"></span></button>
+          </div>
+          <div class="seg" id="sigSort">
+            <button data-s="new" class="on">Новые</button>
+            <button data-s="priority">Приоритет</button>
+          </div>
         </div>
-        <label class="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <input id="search" placeholder="ИНН, компания, продукт, регион" autocomplete="off">
-          <kbd>/</kbd>
-        </label>
+        <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="sigSearch" type="search" placeholder="Поиск по компании, ИНН, региону или продукту…" autocomplete="off" aria-label="Поиск сигналов"></label>
+        <div class="list" id="sigList"><div class="empty">Загрузка…</div></div>
       </div>
-      <div id="feed"><div class="skel"><div></div><div></div><div></div><div></div></div></div>
     </section>
 
-    <aside class="side">
-      <section class="panel">
-        <div class="panel-h"><h2>Сигналы по типам событий</h2><div class="legend"><span><i class="sw" style="background:var(--sales)"></i>продажи</span><span><i class="sw" style="background:var(--risk)"></i>риски</span></div></div>
-        <div class="chart" id="chart"></div>
-      </section>
+    <!-- Новости -->
+    <section class="view" id="v-news" hidden>
+      <button class="drop" id="drop" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m6 10 6-6 6 6"/><path d="M4 20h16"/></svg>
+        <b>Проверить новость</b>
+        <span>Нажмите для ввода текста или перетащите .txt файл</span>
+      </button>
+      <div class="card">
+        <div class="bar"><div class="seg" id="newsFilter"></div></div>
+        <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="newsSearch" type="search" placeholder="Поиск по событию, компании, ИНН или решению…" autocomplete="off" aria-label="Поиск новостей"></label>
+        <div id="newsTable"><div class="empty">Загрузка…</div></div>
+      </div>
+    </section>
 
-      <section class="panel">
-        <div class="panel-h"><h2>Источники</h2><small class="num" id="srcTotal"></small></div>
-        <div class="sources"><div class="stack" id="stack"></div><div class="src-list" id="srcList"></div></div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-h"><h2>Scheduler: таблицы и статусы</h2><small>стадии связаны статусами</small></div>
-        <div class="sources"><div class="src-list stages-list" id="stageList"></div></div>
-      </section>
-
-      <section class="panel">
-        <div class="panel-h"><h2>Журнал проверки</h2><small>почему событие не стало сигналом</small></div>
-        <div class="log-tabs" id="logTabs"></div>
-        <div id="log"></div>
-      </section>
-    </aside>
-  </div>
-
-  <section class="panel diag" aria-labelledby="recHead">
-    <div class="panel-h"><h2 id="recHead">Рекомендации по компаниям</h2><small id="recCount"></small></div>
-    <div class="diag-body"><label>ИНН компании <input id="companyQuery" inputmode="numeric" maxlength="12"></label>
-      <button id="findCompany" type="button">Открыть досье</button>
-      <label>Тип <select id="recKind">
-        <option value="product" selected>Продукты</option>
-        <option value="risk">Риски</option>
-        <option value="">Все</option>
-      </select></label>
-      <div id="companyFacts" aria-live="polite"></div><div id="companyRecs"></div>
-    </div>
-  </section>
-  <section class="panel" aria-labelledby="lawsHead">
-    <div class="panel-h"><h2 id="lawsHead">Законопроекты Госдумы</h2></div>
-    <div class="diag-body"><label>Отрасль или тема <select id="lawSector">
-      <option value="">Все</option><option>Налоги</option><option>Закупки</option><option>Авиация</option>
-      <option>Промышленность</option><option>ВЭД</option><option>Финансы</option><option>МСП</option>
-      <option>Строительство</option><option>Цифровые технологии</option>
-    </select></label><ul id="lawsList"><li>Загрузка данных СОЗД…</li></ul></div>
-  </section>
-  <section class="panel diag" id="diag" aria-label="Почему нет сигнала">
-    <div class="panel-h"><h2>Почему нет сигнала</h2><small>от общей цифры до конкретной новости: нажмите на число</small></div>
-    <form class="diag-filters" id="diagFilters" onsubmit="return false">
-      <label>Период <input type="date" name="from"> — <input type="date" name="to"></label>
-      <label>Источник <select name="source"><option value="">все</option></select></label>
-      <label>Стадия <select name="stage"><option value="">все</option></select></label>
-      <label>Тип события <select name="event_type"><option value="">все</option></select></label>
-      <label>Вид <select name="polarity"><option value="">Все события</option><option value="sales">Продуктовые</option><option value="risk">Риски</option></select></label>
-    </form>
-    <div class="diag-cols">
-      <div><h3>По документам <small id="dDocTotal"></small></h3>
-        <div class="hint">Один документ — одна строка, даже если в нём несколько событий. Документы с нулём событий — здесь, для поиска пропусков парсера.</div>
-        <div id="dDocs"></div></div>
-      <div><h3>По событиям <small id="dEvTotal"></small></h3>
-        <div class="hint">Каждое событие компании отдельно: из одного документа одно может пройти, другое — отсеяться.</div>
-        <div id="dEvents"></div></div>
-    </div>
-    <div class="diag-cases" id="diagCases"></div>
-    <div class="dcard" id="diagCard"></div>
-  </section>
-
-  <footer class="foot"><span>Прототип для кейса ПСБ × МАИ. Только открытые источники.</span><span>API: <span class="mono">/api/records · /api/triggers · /api/diagnostics · /api/stream</span></span></footer>
+    <!-- Аналитика -->
+    <section class="view" id="v-analytics" hidden>
+      <div class="card">
+        <div class="reg"><div class="k">Реестр МСП</div><div class="v" id="aCompanies">—</div><div class="s">компаний под наблюдением</div></div>
+        <div class="halves">
+          <div><div class="k"><i class="dot" style="background:var(--green)"></i>Сигналы продаж</div><div class="v" id="aSales">—</div><div class="s">продуктовые предложения</div></div>
+          <div><div class="k"><i class="dot" style="background:var(--red)"></i>Риск-сигналы</div><div class="v" id="aRisk">—</div><div class="s">требуют внимания</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Конвейер обработки</h2><small>6 этапов</small></div>
+        <ol class="road" id="road"></ol>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Сигналы по типам</h2>
+          <div class="seg" id="typeMode"><button data-m="triggers" class="on">Триггеры</button><button data-m="events">События</button></div></div>
+        <div class="types" id="types"></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Источники</h2><small id="srcTotal"></small></div>
+        <div class="stackbar" id="stack"></div>
+        <div class="legend" id="srcLegend"></div>
+      </div>
+    </section>
+  </main>
 </div>
-<div id="tip" role="tooltip"></div>
-<div id="toast"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span></span></div>
+
+<dialog id="modal" aria-labelledby="mTitle"><div class="m-in"><button class="x" type="button" aria-label="Закрыть" data-close>×</button><div id="mBody"></div></div></dialog>
 
 <script>
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const STATUS = { confirmed: "подтверждено", pending: "ждёт подтверждения", rejected: "отклонено", unresolved: "компания не определена", not_msp: "не МСП", suppressed: "офферы заблокированы", duplicate: "дубль" };
-const ICON = { confirmed: "✓", pending: "…", rejected: "✕", unresolved: "?", not_msp: "–", suppressed: "⊘", duplicate: "=" };
-const SRC = { rbc: "РБК", ria: "РИА Новости", zakupki: "ЕИС закупки", egrul: "ЕГРЮЛ", fns: "ФНС", fssp: "ФССП", kad: "Картотека арбитражных дел", hh: "hh.ru", fedresurs: "Федресурс", manual: "ручной ввод", interfax: "Интерфакс", tass: "ТАСС", kommersant: "Коммерсантъ", vedomosti: "Ведомости", cnews: "CNews", new_retail: "New Retail", retail_ru: "Retail.ru", "72ru": "72.ру", business_online: "БИЗНЕС Online", agroinvestor: "Агроинвестор", oborot: "Oborot.ru", corpmsp: "Корпорация МСП", frp: "Фонд развития промышленности", work_russia: "Работа России", fns_support: "ФНС · реестр поддержки", sprosradar: "СпросРадар", export67: "Центр экспорта Смоленска", tenderguru: "TenderGuru", tavily: "Tavily", dadata: "DaData", my_business: "Мой бизнес · регионы", mineconomy: "Минэкономразвития" };
-const SRC_COLORS = ["#2f5bd3", "#e8590c", "#198754", "#7b4fd6", "#c98a00", "#0f8fa8", "#d6343c", "#5b6270", "#b05f9e", "#3d7a3a"];
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n) => Number(n || 0).toLocaleString("ru");
-const rubParts = (v) => !v ? null : v >= 1e9 ? [(v / 1e9).toFixed(1).replace(/\.0$/, "").replace(".", ","), "млрд ₽"]
-  : v >= 1e6 ? [(v / 1e6).toFixed(1).replace(/\.0$/, "").replace(".", ","), "млн ₽"]
-  : v >= 1e3 ? [(v / 1e3).toFixed(0), "тыс ₽"] : [Math.round(v), "₽"];
-const when = (d) => {
-  if (!d) return "";
-  const t = new Date(d); if (isNaN(t)) return d.slice(0, 10);
-  const s = t.toLocaleDateString("ru", { day: "numeric", month: "short" }).replace(".", "");
-  return d.length > 10 ? s + ", " + t.toLocaleTimeString("ru", { hour: "2-digit", minute: "2-digit" }) : s;
+const MINUS = "−";
+const SRC = { rbc: "РБК", ria: "РИА Новости", zakupki: "ЕИС закупки", egrul: "ЕГРЮЛ", fns: "ФНС", fssp: "ФССП", kad: "Картотека арбитражных дел", hh: "hh.ru", fedresurs: "Федресурс", manual: "Ручной ввод", interfax: "Интерфакс", tass: "ТАСС", kommersant: "Коммерсантъ", vedomosti: "Ведомости", cnews: "CNews", new_retail: "New Retail", retail_ru: "Retail.ru", "72ru": "72.ру", business_online: "БИЗНЕС Online", agroinvestor: "Агроинвестор", oborot: "Oborot.ru", corpmsp: "Корпорация МСП", frp: "Фонд развития промышленности", work_russia: "Работа России", fns_support: "ФНС · реестр поддержки", sprosradar: "СпросРадар", export67: "Центр экспорта Смоленска", tenderguru: "TenderGuru", tavily: "Tavily", dadata: "DaData", my_business: "Мой бизнес", mineconomy: "Минэкономразвития", sozd: "СОЗД Госдумы", fns_debt: "ФНС · задолженность", fasie: "Фонд содействия инновациям", mb35: "Мой бизнес · Вологда", himgrad: "Химград", technopark16: "Технопарк Татарстана", retail_openings: "Открытия в ритейле" };
+const srcText = (t) => String(t || "").replace(/\b[a-z][a-z0-9_]+\b/g, (w) => SRC[w] || w);
+const ORG = [[/ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ/gi, "ООО"], [/НЕПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО/gi, "АО"], [/ПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО/gi, "ПАО"], [/АКЦИОНЕРНОЕ ОБЩЕСТВО/gi, "АО"], [/ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ/gi, "ИП"]];
+const shortOrg = (t) => ORG.reduce((a, [re, x]) => a.replace(re, x), String(t || "")).replace(/"([^"]+)"/g, "«$1»");
+const srcName = (s) => SRC[s] || s || "—";
+const SRC_COLORS = ["#2f5bd3", "#e8590c", "#16803c", "#7b4fd6", "#c98a00", "#0f8fa8", "#d22f2f", "#5f636b", "#b05f9e", "#3d7a3a", "#94a3b8"];
+const NEWS_STATUS = {
+  confirmed: ["Подтверждено", "green"], rejected: ["Отклонено", "red"], unresolved: ["Нет ИНН", ""],
+  suppressed: ["Заблокировано", "amber"], duplicate: ["Дубль", ""], not_msp: ["Не МСП", ""], pending: ["Ждёт проверки", "amber"],
 };
-const I = {
-  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
-  spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg>',
-  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>',
-  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+const NEWS_ORDER = ["confirmed", "rejected", "unresolved", "suppressed", "duplicate", "not_msp", "pending"];
+const PAGE = 60;
+const noRisk = (s) => { const t = String(s || "").replace(/^Риск:\s*/i, ""); return t.charAt(0).toUpperCase() + t.slice(1); };
+const money = (v) => {
+  if (!v) return "";
+  const p = v >= 1e9 ? [v / 1e9, "млрд ₽"] : v >= 1e6 ? [v / 1e6, "млн ₽"] : v >= 1e3 ? [v / 1e3, "тыс ₽"] : [v, "₽"];
+  return `${p[0].toLocaleString("ru", { maximumFractionDigits: 1 })} ${p[1]}`;
+};
+const link = (url, text) => /^https?:\/\//i.test(url || "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
+async function getJSON(url) { const r = await fetch(url); if (!r.ok) throw new Error(url + " " + r.status); return r.json(); }
+
+const S = {
+  tab: "signals", stats: {}, records: [], truncated: { sales: false, risk: false },
+  events: [], triggers: [], typeLabels: {}, innNames: {},
+  sigFilter: "all", sigSort: "new", sigQuery: "", sigShown: PAGE,
+  newsFilter: "all", newsQuery: "", newsShown: PAGE, typeMode: "triggers",
 };
 
-let records = [], events = new Map(), filter = "sales", query = "", stats = {}, logFilter = "all";
-let firstPaint = true, arrived = null; const open = new Set(); const fresh = new Set();
+/* ── сигналы ─────────────────────────────────────────── */
+const active = (r) => r.triggers.filter((t) => t.status === "active");
+const kindOf = (r) => r.record_type === "retraction" ? "retraction" : active(r).some((t) => t.kind === "risk") ? "risk" : "sales";
+function scoreOf(r) {
+  const k = kindOf(r); if (k === "retraction") return null;
+  const ts = active(r).filter((t) => (t.kind === "risk") === (k === "risk"));
+  return Math.round(Math.max(0, ...ts.map((t) => t.score || 0)));
+}
+const scoreHTML = (r, big = true) => {
+  const s = scoreOf(r); if (s === null) return "";
+  return `<span class="${big ? "score " : ""}${kindOf(r) === "risk" ? "neg" : "pos"}">${kindOf(r) === "risk" ? MINUS : "+"}${s}</span>`;
+};
+const KIND_BADGE = { sales: ["Продажа", "green"], risk: ["Риск", "red"], retraction: ["Отзыв", ""] };
 
-const kindOf = (r) => r.record_type === "retraction" ? "retraction" : r.triggers.some((t) => t.kind === "risk") ? "risk" : "sales";
-
-/* плавный счётчик для чисел */
-const shown = new Map();
-function countTo(el, to) {
-  const from = shown.get(el) ?? 0; shown.set(el, to);
-  if (reduced || from === to) { el.textContent = fmt(to); return; }
-  const t0 = performance.now(), dur = Math.min(1400, 500 + Math.log10(Math.abs(to - from) + 1) * 220);
-  const step = (t) => {
-    const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 4);
-    el.textContent = fmt(Math.round(from + (to - from) * e));
-    if (p < 1 && shown.get(el) === to) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+function sigCounts() {
+  const by = { sales: 0, risk: 0, retraction: 0 };
+  for (const r of S.records) by[kindOf(r)]++;
+  const a = S.stats.active_signals;
+  if (a && S.truncated.risk) by.risk = a.risk;
+  if (a && S.truncated.sales) by.sales = a.sales;
+  return { all: by.sales + by.risk + by.retraction, ...by };
 }
 
-function recHTML(r, i) {
-  const e = r.event, k = kindOf(r), c = r.company || {};
-  const chips = r.record_type === "retraction"
-    ? `<span class="chip risk">${I.alert}Сигнал выведен из активных</span>`
-    : r.triggers.filter(t => t.status === "active").map((t) => `<span class="chip ${t.kind === "risk" ? "risk" : ""}" data-tip="${esc(t.rule_id + " · " + t.why)}">${t.kind === "risk" ? I.alert : I.spark}${esc(t.name)}</span>`).join("");
-  const srcs = e.sources.map((s) => s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(SRC[s.source] || s.source)}</a>` : esc(SRC[s.source] || s.source)).join(", ");
-  const conf = Math.round((e.confidence || 0) * 100), filled = Math.round(conf / 20);
-  const amt = rubParts(e.amount);
-  const ids = [c.okved && `ОКВЭД ${esc(c.okved)}`, c.region && esc(c.region), [c.msp_category, c.employees ? fmt(c.employees) + " чел." : ""].filter(Boolean).map(esc).join(", ")].filter(Boolean);
-  const cls = [k, open.has(r.record_id) && "open", r.record_id === arrived ? "new" : firstPaint && i < 14 ? "reveal" : ""].filter(Boolean).join(" ");
-  return `<article class="rec ${cls}" data-id="${esc(r.record_id)}" style="--i:${i}"><div class="rail"></div>
-    <div>
-      <div class="r1"><span class="tag">${esc(e.label)}</span><time>${esc(when(e.date))}</time>${fresh.has(r.record_id) ? '<span class="fresh">новое</span>' : ""}</div>
-      <h3>${esc(c.name || "—")}</h3>
-      <div class="ids"><button class="inn" data-inn="${esc(r.inn)}" title="Скопировать ИНН">ИНН ${esc(r.inn)}${I.copy}</button>${ids.map((x) => `<span>${x}</span>`).join("")}</div>
-      <p class="headline">${esc(e.title)}</p>
-      <div class="chips">${chips}</div>
-      <div class="meta">
-        <span class="conf ${conf < 80 ? "mid" : ""}" data-tip="Уверенность проверки события">уверенность <span class="bars">${[0,1,2,3,4].map((n) => `<i class="${n < filled ? "f" : ""}"></i>`).join("")}</span><b>${conf}%</b></span>
-        <span>источник: ${srcs}</span>
-        <button class="why-btn" aria-expanded="${open.has(r.record_id)}">Почему сработал триггер ${I.chev}</button>
-      </div>
-      <div class="explain"><div><div class="in">
-        <ol>${e.reasons.map((x) => `<li><span>${esc(x)}</span></li>`).join("")}${r.triggers.map((t) => `<li><span><b>${esc(t.rule_id)}</b> · ${esc(t.why)}</span></li>`).join("")}</ol>
-        ${e.description ? `<p class="desc">${esc(e.description)}</p>` : ""}
-        <details><summary>Запись потока в JSON</summary><pre class="json">${esc(JSON.stringify(r, null, 2))}</pre></details>
-      </div></div></div>
-    </div>
-    <div class="amount">${amt ? `<div class="v num">${amt[0]}<small>${amt[1]}</small></div><div class="k">сумма события</div>` : ""}</div>
+function sigVisible() {
+  const q = S.sigQuery;
+  let list = S.records.filter((r) => {
+    if (S.sigFilter !== "all" && kindOf(r) !== S.sigFilter) return false;
+    if (!q) return true;
+    const c = r.company || {};
+    return [r.inn, c.name, c.region, c.msp_category, r.event.label, ...r.triggers.map((t) => t.name)].join(" ").toLowerCase().includes(q);
+  });
+  if (S.sigSort === "priority") {
+    const rank = { sales: 0, risk: 1, retraction: 2 };
+    list = [...list].sort((a, b) => rank[kindOf(a)] - rank[kindOf(b)] || (scoreOf(b) ?? 0) - (scoreOf(a) ?? 0));
+  } else {
+    list = [...list].sort((a, b) => String(b.emitted_at || "").localeCompare(String(a.emitted_at || "")));
+  }
+  return list;
+}
+
+function sigRow(r) {
+  const k = kindOf(r), c = r.company || {}, [bl, bc] = KIND_BADGE[k];
+  const amt = money(r.event.amount);
+  const meta = [r.inn && `<span class="mono">ИНН ${esc(r.inn)}</span>`, c.region && `<span>${esc(c.region)}</span>`, c.msp_category && `<span>${esc(c.msp_category)}</span>`].filter(Boolean).join("");
+  const chips = k === "retraction" ? `<span class="chip">Сигнал отозван</span>`
+    : active(r).map((t) => `<button type="button" class="chip" data-trigger="${esc(t.name)}">${esc(noRisk(t.name))}</button>`).join("");
+  return `<article class="sig" data-id="${esc(r.record_id)}" tabindex="0">
+    <div class="ln"><div class="type"><span class="badge ${bc}">${bl}</span><span>${esc(r.event.label)}</span></div>${scoreHTML(r)}</div>
+    <div class="ln"><div class="name">${esc(c.name || "Компания не определена")}</div>${amt ? `<div class="amt">${esc(amt)}</div>` : ""}</div>
+    ${meta ? `<div class="meta">${meta}</div>` : ""}
+    ${chips ? `<div class="chips">${chips}</div>` : ""}
   </article>`;
 }
 
-function visible(r) {
-  if (filter === "retraction" && r.record_type !== "retraction") return false;
-  if ((filter === "sales" || filter === "risk") && (r.record_type !== "signal" || !r.triggers.some(
-    t => t.kind === (filter === "sales" ? "product" : "risk") && t.status === "active"))) return false;
-  if (!query) return true;
-  const c = r.company || {};
-  const hay = (r.inn + " " + c.name + " " + c.region + " " + r.event.label + " " + r.triggers.map((t) => t.name).join(" ")).toLowerCase();
-  return hay.includes(query);
+function renderSignals() {
+  const n = sigCounts();
+  document.querySelectorAll("#sigFilter [data-c]").forEach((el) => { el.textContent = fmt(n[el.dataset.c]); });
+  $("#tcSignals").textContent = fmt(n.all);
+  const list = sigVisible();
+  const el = $("#sigList");
+  if (!list.length) { el.innerHTML = `<div class="empty">${S.records.length ? "Ничего не найдено" : "Сигналов пока нет"}</div>`; return; }
+  const shown = list.slice(0, S.sigShown);
+  const truncated = (S.sigFilter === "all" || S.sigFilter === "risk") && S.truncated.risk || (S.sigFilter === "all" || S.sigFilter === "sales") && S.truncated.sales;
+  el.innerHTML = shown.map(sigRow).join("")
+    + (list.length > shown.length ? `<button class="more" type="button" data-more="sig">Показать ещё ${fmt(Math.min(PAGE, list.length - shown.length))} из ${fmt(list.length - shown.length)}</button>` : "")
+    + (truncated ? `<div class="note">Загружены последние 500 сигналов каждого вида. Остальные доступны в АРМ менеджера.</div>` : "");
 }
 
-function renderFeed() {
-  const list = records.filter(visible);
-  $("#feedCount").textContent = list.length !== records.length ? `${list.length} из ${records.length}` : records.length ? fmt(records.length) : "";
-  $("#feed").innerHTML = list.length ? list.map(recHTML).join("")
-    : records.length ? `<div class="empty"><b>Ничего не найдено</b>Попробуйте другой фильтр или запрос</div>`
-    : `<div class="empty"><b>Ожидание первых сигналов</b>Движок опрашивает источники, новые записи появятся здесь автоматически</div>`;
-  firstPaint = false;
+/* ── новости ─────────────────────────────────────────── */
+const goodQuote = (q, title) => q && !/^\s*</.test(q) && shortOrg(q).trim() !== shortOrg(title).trim();
+const lastReason = (e) => (e.reasons || []).at(-1) || "";
+const coName = (e) => S.innNames[e.inn] || shortOrg(e.company_name) || "—";
+function newsCounts() {
+  const c = { all: S.events.length };
+  for (const e of S.events) c[e.status] = (c[e.status] || 0) + 1;
+  return c;
+}
+function renderNews() {
+  const c = newsCounts();
+  $("#tcNews").textContent = fmt(c.all);
+  const keys = ["all", ...NEWS_ORDER.filter((k) => ["confirmed", "rejected", "unresolved", "suppressed", "duplicate"].includes(k) || c[k])];
+  $("#newsFilter").innerHTML = keys.map((k) => `<button data-f="${k}" class="${k === S.newsFilter ? "on" : ""}">${k === "all" ? "Все" : NEWS_STATUS[k][0]} <span class="c">${fmt(c[k] || 0)}</span></button>`).join("");
+  const q = S.newsQuery;
+  const list = S.events.filter((e) => (S.newsFilter === "all" || e.status === S.newsFilter)
+    && (!q || [e.label, e.title, e.company_name, e.inn, lastReason(e), srcName(e.source)].join(" ").toLowerCase().includes(q)));
+  const el = $("#newsTable");
+  if (!list.length) { el.innerHTML = `<div class="empty">${S.events.length ? "Ничего не найдено" : "Новостей пока нет"}</div>`; return; }
+  const shown = list.slice(0, S.newsShown);
+  el.innerHTML = `<table><colgroup><col class="c-ev"><col class="c-co"><col class="c-dec"><col class="c-src"></colgroup>
+    <thead><tr><th>Событие</th><th>Компания</th><th>Решение</th><th>Источник</th></tr></thead><tbody>
+    ${shown.map((e) => {
+      const [sl, sc] = NEWS_STATUS[e.status] || [e.status, ""];
+      return `<tr data-id="${esc(e.id)}" tabindex="0">
+        <td><span class="badge ${sc}">${esc(sl)}</span><div class="t">${esc(e.label)}</div><div class="d">${esc(shortOrg(e.title || e.quote || ""))}</div></td>
+        <td>${e.company_name || e.inn ? `<div class="co">${esc(coName(e))}</div>${e.inn ? `<div class="inn">ИНН ${esc(e.inn)}</div>` : ""}` : `<span class="muted">Не определена</span>`}</td>
+        <td><div class="why">${esc(srcText(lastReason(e)) || "—")}</div></td>
+        <td>${esc(srcName(e.source))}</td></tr>`;
+    }).join("")}</tbody></table>`
+    + (list.length > shown.length ? `<button class="more" type="button" data-more="news" style="margin-top:14px">Показать ещё ${fmt(Math.min(PAGE, list.length - shown.length))} из ${fmt(list.length - shown.length)}</button>` : "");
 }
 
-function setGauge(id, v, max) { $(id).style.width = (max ? Math.max(v ? 2 : 0, (v / max) * 100) : 0) + "%"; }
-
-function renderTiles() {
-  const p = stats.pipeline || {};
-  const signals = records.filter((r) => r.record_type === "signal");
-  // активные сигналы по всей БД (не только по последним 300 записям ленты)
-  const act = stats.active_signals;
-  const sales = act ? act.sales : signals.filter((r) => kindOf(r) === "sales").length;
-  const risk = act ? act.risk : signals.filter((r) => kindOf(r) === "risk").length;
-  const docs = Object.values(stats.documents || {}).reduce((a, b) => a + b, 0) || p.documents || 0;
-  const evCount = Math.max(events.size, Object.values(stats.event_status || {}).reduce((a, b) => a + b, 0));
-  const statusCounts = Object.keys(stats.event_status || {}).length ? stats.event_status
-    : [...events.values()].reduce((a, e) => (a[e.status] = (a[e.status] || 0) + 1, a), {});
-  const filtered = ["rejected", "unresolved", "not_msp", "suppressed"].reduce((a, s) => a + (statusCounts[s] || 0), 0);
-  countTo($("#tCompanies"), stats.msp_companies ?? stats.companies ?? 0);
-  countTo($("#tDocs"), docs); countTo($("#tEvents"), evCount); countTo($("#tFiltered"), filtered);
-  countTo($("#tSales"), sales); countTo($("#tRisk"), risk);
-  setGauge("#gDocs", docs, docs); setGauge("#gEvents", evCount, docs); setGauge("#gFiltered", filtered, evCount);
-  setGauge("#gSales", sales, evCount); setGauge("#gRisk", risk, evCount);
-  const pct = (a, b) => b ? Math.round((a / b) * 100) + "%" : "—";
-  $("#sDocs").textContent = `${Object.keys(stats.documents || {}).length || "—"} источников`;
-  $("#sEvents").textContent = docs ? `из ${fmt(docs)} сырых новостей` : "—";
-  $("#sFiltered").textContent = `${pct(filtered, evCount)} событий не прошли`;
-  $("#sSales").textContent = "активные предложения";
-  $("#sRisk").textContent = risk ? "активные предупреждения" : "пока не было";
-  $("#cSales").textContent = sales || ""; $("#cRisk").textContent = risk || "";
-  const retr = records.length - signals.length; $("#cRetr").textContent = retr || "";
-  renderSources(); renderStages();
+/* ── аналитика ───────────────────────────────────────── */
+function renderAnalytics() {
+  const st = S.stats, f = st.funnel || {}, n = sigCounts();
+  $("#aCompanies").textContent = fmt(st.msp_companies ?? st.companies);
+  $("#aSales").textContent = fmt(st.active_signals ? st.active_signals.sales : n.sales);
+  $("#aRisk").textContent = fmt(st.active_signals ? st.active_signals.risk : n.risk);
+  const raw = f.raw_news || {}, ce = f.company_events || {}, p = f.parsers || {}, v = f.validated || {}, k = f.trigger_kinds || {}, tr = f.triggers || {};
+  const llm = Object.entries(p).filter(([x]) => !["rules", "structured"].includes(x)).reduce((a, [, y]) => a + y, 0);
+  const retired = Object.entries(tr).filter(([x]) => x !== "active").reduce((a, [, y]) => a + y, 0);
+  const stages = [
+    ["Сборщик", [["Новых", raw.new], ["Обработано", raw.processed]]],
+    ["Парсер", [["LLM", llm], ["Правила", p.rules], ["Реестры", p.structured]]],
+    ["Маппер МСП", [["Привязано к ИНН", (ce.mapped || 0) + (ce.validated || 0)], ["Не в МСП", (f.mapping_losses || {}).not_msp], ["Ждёт", ce.pending]]],
+    ["Валидатор", [["Валидных", v.valid], ["Отсеяно", v.invalid]]],
+    ["Правила", [["Продажи", k.product], ["Риски", k.risk]]],
+    ["Ранжировщик", [["Активных", tr.active], ["Отозвано", retired]]],
+  ];
+  $("#road").innerHTML = stages.map(([name, ms], i) => `<li><span class="n">${i + 1}</span><span class="nm">${name}</span>
+    <span class="ms">${ms.map(([l, x]) => `<span class="metric">${l}<b>${fmt(x)}</b></span>`).join("")}</span></li>`).join("");
+  renderTypes(); renderSources();
 }
 
-const STAGE_ROWS = [
-  ["сборщик → raw_news", "raw_news", { new: "new · ждёт парсера", processed: "processed" }],
-  ["парсер → маппер → валидатор: company_events", "company_events", { pending: "pending · ждёт маппера", mapped: "mapped · ждёт валидатора", not_found: "not_found · маппинг не завершён", validated: "validated" }],
-  ["правила → ранжировщик: triggers", "triggers", { active: "active · с рангом", retracted: "retracted · отозваны" }],
-];
-const PARSER_NAMES = {
-  llm: "LLM", local: "локальная модель", gigachat: "GigaChat API", rules: "правила",
-  structured: "структурированные данные",
-};
-const MAPPING_LOSS_NAMES = {
-  company_unknown: "ИНН не установлен", company_ambiguous: "Неоднозначная компания или роль",
-  not_msp: "Компания вне реестра МСП", lookup_failed: "ЕГРЮЛ / ФНС недоступны",
-  inn_invalid: "Некорректный ИНН", mapper_error: "Ошибка маппера",
-  legacy_unknown: "Причина не сохранена",
-};
-const stageCount = (label, count) => `<div><span>${esc(label)}</span><b>${fmt(count)}</b></div>`;
-const stageCounts = (counts, labels) => Object.entries(counts || {}).map(([key, count]) =>
-  stageCount(labels[key] || key, count)).join("");
-function renderStages() {
-  const f = stats.funnel; if (!f) return;
-  const v = f.validated || {};
-  $("#stageList").innerHTML = STAGE_ROWS.map(([h, t, labels]) => `<div class="h">${esc(h)}</div>` +
-    Object.entries(labels).map(([k, l]) => `<div><i class="sw" style="background:${k === "not_found" || k === "retracted" ? "var(--risk)" : "var(--sales)"}"></i><span>${esc(l)}</span><b>${fmt((f[t] || {})[k] || 0)}</b></div>`).join("")
-    + (t === "company_events" ? `<div><i class="sw" style="background:var(--ink-3)"></i><span>validated · is_valid = да / нет</span><b>${fmt(v.valid)} / ${fmt(v.invalid)}</b></div>` : "")).join("")
-    + (Object.keys(f.mapping_losses || {}).length
-      ? `<div class="h">Причины потерь в маппере</div>` + stageCounts(f.mapping_losses, MAPPING_LOSS_NAMES) : "")
-    + `<div class="h">Путь риск-событий</div>` + [["extracted","Извлечено"],["mapped","Привязано к ИНН"],
-      ["validated","Подтверждено"],["active_triggers","Действующих риск-триггеров"]].map(([key,label]) =>
-        `<div><span>${label}</span><b>${fmt(f.risk_funnel?.[key] || 0)}</b></div>`).join("")
-    + `<div class="h">Разобранные документы</div>` + stageCounts(f.document_parsers, PARSER_NAMES)
-    + stageCount("Без извлечённых событий", f.documents_without_events || 0)
-    + `<div class="h">Парсер извлечённых событий</div>` + stageCounts(f.parsers, PARSER_NAMES);
-}
-
-function renderSources() {
-  const d = Object.entries(stats.documents || {}).sort((a, b) => b[1] - a[1]);
-  const total = d.reduce((a, [, n]) => a + n, 0);
-  $("#srcTotal").textContent = total ? fmt(total) + " док." : "";
-  $("#stack").innerHTML = d.map(([s, n], i) => `<i style="flex-grow:${n};background:${SRC_COLORS[i % SRC_COLORS.length]}" data-tip="${esc(SRC[s] || s)}: ${fmt(n)}"></i>`).join("");
-  $("#srcList").innerHTML = d.map(([s, n], i) => `<div><i class="sw" style="background:${SRC_COLORS[i % SRC_COLORS.length]}"></i><span>${esc(SRC[s] || s)}</span><b>${fmt(n)}</b></div>`).join("");
-  const items = d.map(([s, n]) => `<span>${esc(SRC[s] || s)}<b>${fmt(n)}</b></span>`).join("");
-  const tk = $("#ticker"); const html = items + items;
-  if (tk.dataset.h !== html) { tk.innerHTML = html; tk.dataset.h = html; }
-}
-
-function renderChart() {
+function typeRows() {
+  const act = S.triggers.filter((t) => t.status === "active");
   const by = new Map();
-  for (const r of records) {
-    if (r.record_type !== "signal") continue;
-    const cur = by.get(r.event.label) || { n: 0, risk: r.event.polarity === "risk" };
-    cur.n++; by.set(r.event.label, cur);
-  }
-  const rows = [...by.entries()].sort((a, b) => b[1].n - a[1].n);
-  const max = Math.max(1, ...rows.map((x) => x[1].n));
-  const el = $("#chart");
-  if (!rows.length) { el.innerHTML = `<div class="empty" style="padding:24px 0">Пока нет сигналов</div>`; return; }
-  el.innerHTML = rows.map(([l, v]) => `<div class="brow ${v.risk ? "risk" : ""}" data-tip="${esc(l)}: ${v.n} ${v.risk ? "риск-сигн." : "сигн. продаж"}">
-    <span class="lbl">${esc(l)}</span><span class="val">${v.n}</span><span class="track"><span class="fill" data-w="${(v.n / max) * 100}"></span></span></div>`).join("");
-  requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll(".fill").forEach((f) => f.style.width = f.dataset.w + "%")));
-}
-
-function renderLog() {
-  const all = [...events.values()];
-  const counts = all.reduce((a, e) => (a[e.status] = (a[e.status] || 0) + 1, a), {});
-  const tabs = [["all", "все", all.length], ...Object.keys(STATUS).filter((s) => counts[s]).map((s) => [s, STATUS[s], counts[s]])];
-  $("#logTabs").innerHTML = tabs.map(([k, l, n]) => `<button data-s="${k}" class="${k === logFilter ? "on" : ""}">${esc(l)}<span>${n}</span></button>`).join("");
-  const list = all.filter((e) => logFilter === "all" || e.status === logFilter).sort((a, b) => (b._t || 0) - (a._t || 0)).slice(0, 80);
-  $("#log").innerHTML = list.length ? list.map((e) => `<div class="lg s-${e.status}"><span class="ic">${ICON[e.status] || "·"}</span><div>
-    <div class="t">${esc(e.label)}<small>${esc(STATUS[e.status] || e.status)}</small></div>
-    <div class="c">${esc(e.company_name || "компания не определена")}${e.inn ? ` · <span class="mono">${esc(e.inn)}</span>` : ""}</div>
-    <div class="why">${esc(e.reasons?.[e.reasons.length - 1] || "")}</div></div></div>`).join("") : `<div class="empty" style="padding:28px">Записей нет</div>`;
-}
-
-const renderAll = () => { renderFeed(); renderTiles(); renderChart(); renderLog(); };
-
-async function loadStats() { try { stats = await (await fetch("/api/stats")).json(); if (!stats.error) renderTiles(); } catch {} }
-
-function evidenceLink(url, label) {
-  return /^https?:\/\//i.test(url || "") ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` : esc(label);
-}
-let currentInn = "";
-async function loadLegislation() {
-  const panel = $("#lawsList");
-  try {
-    const sector = $("#lawSector").value;
-    const response = await fetch("/api/legislation?" + new URLSearchParams({limit:8,sector}));
-    if (!response.ok) throw new Error();
-    const rows = await response.json();
-    if ($("#lawSector").value !== sector) return;
-    panel.innerHTML = rows.map(b => `<li>${evidenceLink(b.url,b.ref + " · " + b.title)}<br>
-      <small>${esc(b.published_at)} · ${esc(b.stage)}${b.sectors?.length ? " · " + esc(b.sectors.join(", ")) : ""}</small></li>`).join("")
-      || "<li>Карточки появятся после опроса СОЗД.</li>";
-  } catch {
-    panel.textContent = "Список законопроектов недоступен.";
-  }
-}
-async function loadRecommendations() {
-  const requestInn = currentInn;
-  const kind = $("#recKind").value;
-  const query = new URLSearchParams({limit:30,inn:requestInn,kind});
-  const response = await fetch("/api/recommendations?" + query);
-  if (!response.ok) return;
-  const rows = await response.json();
-  if (currentInn !== requestInn || $("#recKind").value !== kind) return;
-  $("#recCount").textContent = `Показано ${fmt(rows.length)}`;
-  const container = $("#companyRecs");
-  const opened = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.id));
-  container.innerHTML = rows.map(r => `<details data-id="${esc(r.id)}" ${opened.has(r.id) ? "open" : ""}><summary>${esc(r.trigger)} · ИНН ${esc(r.inn)} · приоритет ${esc(String(r.priority))}</summary>
-    <p>${esc(r.action || r.question)}</p>
-    <p>Разбор · ${esc(r.analysis === "llm" ? r.analysis_provider || "LLM" : "правила")}</p>
-    ${r.risk_context.map(x => `<p>${esc(x.trigger)}</p>`).join("")}
-    <ol>${r.evidence.map(e => `<li>${esc(e.event_date)} · ${evidenceLink(e.url,e.source)} · ${esc(({fact:"факт",plan:"план"})[e.assertion] || e.assertion || "")} ${e.amount != null ? " · " + fmt(e.amount) + " ₽" : ""}<br>${esc(e.quote)}<br><small>Базовый вес ${esc(e.base_weight)} · достоверность ${esc(e.confidence_score)} · значимость ${esc(e.relevance_score?.toFixed(2))} · свежесть ${esc(e.freshness_score?.toFixed(2))}</small></li>`).join("")}</ol>
-    </details>`).join("") || "<p>По выбранным условиям рекомендаций пока нет.</p>";
-}
-$("#recKind").onchange = () => loadRecommendations().catch(() => {});
-$("#findCompany").onclick = async () => {
-  const inn = $("#companyQuery").value.trim();
-  if (inn && !/^(?:\d{10}|\d{12})$/.test(inn)) {
-    $("#companyFacts").textContent = "Укажите 10 или 12 цифр ИНН"; return;
-  }
-  currentInn = inn;
-  $("#companyFacts").textContent = "";
-  if (inn) {
-    const data = await (await fetch("/api/company/" + inn)).json();
-    if (inn !== currentInn) return;
-    $("#companyFacts").textContent = data.company ? data.company.name + " · подтверждённых событий " +
-      data.facts.length + " · публикаций в архиве для проверки " + data.publications_to_check.length : "Компания не найдена";
-    if (data.official_checks?.length) {
-      $("#companyFacts").insertAdjacentHTML("beforeend", `<details><summary>Проверить в официальных реестрах</summary>
-        <ul>${data.official_checks.map(c => `<li>${evidenceLink(c.url,c.name)} · ${esc(c.lookup)}</li>`).join("")}</ul></details>`);
+  if (S.typeMode === "triggers") {
+    for (const t of act) {
+      const cur = by.get(t.trigger) || { name: t.trigger, risk: t.kind === "risk", n: 0 };
+      cur.n++; by.set(t.trigger, cur);
     }
-    if (data.company?.okved) {
-      fetch("/api/legislation?" + new URLSearchParams({inn,limit:4})).then(r => r.json()).then(bills => {
-        if (inn !== currentInn || !Array.isArray(bills) || !bills.length) return;
-        $("#companyFacts").insertAdjacentHTML("beforeend", `<details><summary>Законопроекты по ОКВЭД для проверки</summary>
-          <ul>${bills.map(b => `<li>${evidenceLink(b.url,b.ref + " · " + b.title)} · ${esc(b.stage)}</li>`).join("")}</ul></details>`);
-      }).catch(() => {});
-    }
-    for (const h of data.hypotheses || []) {
-      $("#companyFacts").insertAdjacentHTML("beforeend", `<p>Гипотеза · ${esc(h.hypothesis)} Оснований: ${h.event_ids.length}</p>`);
-    }
-    if (data.company && data.publications_to_check.length) {
-      $("#companyFacts").insertAdjacentHTML("beforeend", `<details><summary>Посмотреть публикации</summary><ul>${data.publications_to_check.map(p =>
-        `<li>${esc((p.published_at || "").slice(0,10))} · ${evidenceLink(p.url,p.title)}</li>`).join("")}</ul></details>`);
-    }
-  }
-  if (inn) loadDecision(inn).catch(() => {});
-  await loadRecommendations();
-};
-const ACTION_RU = { priority_contact: "приоритетная отработка", recommend_product: "рекомендовать продукт",
-  clarify_need: "уточнить потребность", defer_recommendation: "не формировать активное предложение",
-  request_additional_information: "запросить дополнительные сведения", manual_risk_review: "проверка специалистом",
-  monitor_company: "наблюдение", no_action: "низкий приоритет" };
-async function loadDecision(inn) {
-  const rows = await (await fetch("/api/decisions?" + new URLSearchParams({inn}))).json();
-  if (inn !== currentInn || !Array.isArray(rows) || !rows.length) return;
-  const d = rows[0], line = (x, label) => `<li>${esc(x.trigger)} · ${label} ${esc(String(x.score))} · ${esc(ACTION_RU[x.action] || x.action)}${x.conflict ? " — " + esc(x.conflict) : ""}<br>
-    <small>${Object.entries(x.components || {}).map(([k, v]) => esc(k) + " " + esc(String(v))).join(" · ")}${x.materiality_note ? " · " + esc(x.materiality_note) : ""}</small></li>`;
-  $("#companyFacts").insertAdjacentHTML("beforeend", `<details open><summary>Следующий шаг · приоритет ${esc(String(d.priority_score))}</summary>
-    <p><b>${esc(d.next_best_action)}</b></p><p><small>Отрасль: ${esc(d.industry)} · ОКВЭД ${esc(d.okved || "—")} · версия конфигурации ${esc(d.config_version)}</small></p>
-    ${d.products.length ? `<p>Продукты (Product Score)</p><ul>${d.products.map(x => line(x, "балл")).join("")}</ul>` : ""}
-    ${d.risks.length ? `<p>Риски (Risk Score)</p><ul>${d.risks.map(x => line(x, "балл")).join("")}</ul>` : ""}
-    <p><small>Оценки объясняют приоритет, это не вероятность продажи и не кредитный рейтинг; решение остаётся за сотрудником банка.</small></p></details>`);
-}
-const ACTIVITY_COLUMNS = [
-  ["documents","Документы"],["unique_events","События"],["found_inns","ИНН"],["msp_companies","Компании МСП"],
-  ["verified_events","Подтверждено"],["rejected_rows","Отклонено"],["no_rule","Без правила"],
-  ["product_triggers","Продукты"],["risk_triggers","Риски"],["recommendations","Рекомендации"]
-];
-let activityRequest = 0;
-async function loadActivity() {
-  const request = ++activityRequest;
-  const form = $("#activityFilters");
-  try {
-    const response = await fetch("/api/activity?" + new URLSearchParams(new FormData(form)));
-    if (!response.ok) throw new Error();
-    const a = await response.json();
-    if (request !== activityRequest) return;
-    if (form.elements.group.options.length === 1) {
-      for (const [value, label] of Object.entries(a.groups)) form.elements.group.add(new Option(label,value));
-    }
-    const s = a.summary;
-    $("#activityStatus").textContent = a.period === "cycle" ? (a.cycle.started_at ? "Сбор начат " +
-      new Intl.DateTimeFormat("ru-RU", {dateStyle:"short",timeStyle:"short",timeZone:"Europe/Moscow"}).format(new Date(a.cycle.started_at))
-      : "Новому сбору ещё не присвоен цикл") : "";
-    $("#activitySummary").innerHTML = ACTIVITY_COLUMNS.filter(([k]) => k !== "rejected_rows").map(([k,label]) =>
-      `<div><small>${label}</small><b class="num">${fmt(s[k])}</b></div>`).join("");
-    const ladder = [["product_candidates","Извлечено"],["product_mapped","Связано с ИНН"],
-      ["product_validated","Подтверждено"],["product_trigger_events","Сработало правило"]];
-    $("#activityLadder").innerHTML = ladder.map(([k,label]) => `<div class="activity-step"><span>${label}</span>
-      <span class="track" aria-hidden="true"><i style="width:${100 * s[k] / Math.max(1,s.product_candidates)}%"></i></span>
-      <b class="num">${fmt(s[k])}</b></div>`).join("") +
-      `<p class="activity-note">Документов без извлечённых событий ${fmt(s.documents_without_events)}. Продуктовых рекомендаций ${fmt(s.product_recommendations)}.</p>`;
-    $("#activityLosses").innerHTML = a.product_losses.length ? a.product_losses.slice(0,7).map(x =>
-      `<div class="activity-note"><span>${esc(x.label)}</span><b class="loss-count num"${x.rows > x.total ? ` title="${fmt(x.rows)} строк"` : ""}>${fmt(x.total)}</b></div>`).join("") :
-      '<p class="activity-note">В этой выборке потерь по продуктовым событиям нет.</p>';
-    const labels = {configured:"Готов к первому опросу",live_verified:"Последний опрос успешен",
-      degraded:"Опрос завершился со сбоем",blocked_credentials:"Требуется ключ",
-      blocked_plan:"Тариф не даёт нужных полей",blocked_access:"Доступ ограничен",disabled:"Выключен"};
-    const dateOf = new Intl.DateTimeFormat("ru-RU", {dateStyle:"short",timeStyle:"short",timeZone:"Europe/Moscow"});
-    $("#activityHealth").innerHTML = '<table><thead><tr><th>Источник</th><th>Статус</th><th>Последний успешный опрос</th><th>Ошибка</th></tr></thead><tbody>' +
-      Object.entries(a.health || {}).sort().map(([name,v]) => `<tr><td>${esc(SRC[name] || name)}</td>
-      <td>${esc(labels[v.status] || "Нет данных")}</td><td>${v.last_success ? dateOf.format(new Date(v.last_success * 1000)) : "—"}</td>
-      <td>${esc(v.error || "—")}</td></tr>`).join("") + '</tbody></table>';
-    const details = (x) => [...Object.entries(x.types).map(([k,v]) => `${a.event_labels[k] || k} ${fmt(v)}`),
-      ...Object.entries(x.reasons).map(([k,v]) => `${a.reason_labels[k] || k} ${fmt(v)}`)].map(esc).join(" · ");
-    const sourceDetails = a.sources.map(x => `<tr><td><details><summary>${esc(SRC[x.source] || x.source)}</summary><small>${esc(a.groups[x.source_group])}</small></details></td>
-      ${ACTIVITY_COLUMNS.map(([k]) => `<td class="num">${fmt(x[k])}</td>`).join("")}</tr>
-       <tr hidden><td colspan="${ACTIVITY_COLUMNS.length + 1}" style="white-space:normal">${details(x) || "Извлечённых событий нет"}<br>Без текста ${fmt(x.title_only)} · текст от 800 знаков ${fmt(x.substantial_text)} · в очереди ${fmt(x.queued)}</td></tr>`).join("");
-    const attempts = a.period === "cycle" ? Object.entries(a.cycle.sources || {}).map(([source, v]) =>
-      `${SRC[source] || source} — ${v.error ? (
-        source === "zakupki" && ["RuntimeError","access_check"].includes(v.error) ? "сайт потребовал проверку доступа" : "сбой получения данных"
-      ) : `получено ${fmt(v.received)}, новых ${fmt(v.new)}`}`) : [];
-    $("#activityTable").innerHTML = (attempts.length ? `<p class="activity-note">${esc(attempts.join(" · "))}</p>` : "") +
-      (sourceDetails ? `<table><thead><tr><th>Источник</th>${ACTIVITY_COLUMNS.map(([,label]) => `<th>${label}</th>`).join("")}</tr></thead>
-      <tbody>${sourceDetails}</tbody></table>` : '<p class="activity-note">Документов в выборке нет.</p>');
-    for (const detail of $("#activityTable").querySelectorAll("details")) detail.ontoggle = () => {
-      detail.closest("tr").nextElementSibling.hidden = !detail.open;
-    };
-    $("#activityScores").innerHTML = `<p class="activity-note">Product Score задаёт приоритет. Нижнего отсечения по баллу нет. Без оценки ${fmt(a.scores.unscored)}.</p>
-      <table><thead><tr><th>Баллы</th><th>Оценено</th><th>Активно</th></tr></thead><tbody>${a.scores.bins.map(x =>
-      `<tr><td>${x.from}–${x.to}</td><td>${fmt(x.scored)}</td><td>${fmt(x.active)}</td></tr>`).join("")}</tbody></table>`;
-  } catch {
-    if (request === activityRequest) $("#activityStatus").textContent = "Статистика сейчас недоступна";
-  }
-}
-$("#activityFilters").addEventListener("change", loadActivity);
-$("#activityFilters").addEventListener("submit", e => e.preventDefault());
-
-const RADAR_STATES = {open:"Наблюдение", needs_evidence:"Нужно подтверждение", supported:"Подтверждённый факт", refuted:"Опровергнуто", closed:"Закрыто"};
-const RADAR_TOPICS = {production:"Производство", food_service:"Общепит", contract:"Контракты"};
-const OPPORTUNITY_STATES = {eligible_for_contact:"Повод для контакта", needs_clarification:"Уточнить потребность", blocked:"Недоступно", closed:"Потребность закрыта"};
-const CHECK_LABELS = {entity:"Компания и МСП", fact:"Факт", contradiction:"Противоречия", product_need:"Потребность"};
-const CHECK_STATES = {pass:"Подтверждено", fail:"Проверка не пройдена", unknown:"Нужны сведения"};
-const CROSS_LABELS = {role:"Роль участника", source_independence:"Независимость источника", timing:"Актуальность", materiality:"Существенность", okved_context:"ОКВЭД и контекст", contract_signed:"Подписание контракта", payment_terms:"Аванс и оплата", entity:"Юрлицо и МСП", fact:"Факт"};
-const CORPUS_STATES = {insufficient_data:"Недостаточно сопоставимой истории", small_sample:"Малая выборка", new_topic:"Новая тема", accelerating:"Доля растёт с ускорением", growing_slowing:"Доля растёт, ускорение снижается", declining:"Доля снижается", flat:"Без изменений"};
-const SERIES_STATES = {insufficient_history:"мало истории", no_change:"без изменения", change_detected:"изменение распределения", unavailable:"библиотека не установлена"};
-const TASK_STATES = {pending:"Ожидает", retry:"Повторная проверка", exhausted:"Лимит попыток", closed:"Закрыта"};
-async function loadRadar() {
-  try {
-    const response = await fetch("/api/hypotheses?limit=40");
-    if (!response.ok) throw new Error();
-    const data = await response.json();
-    const rows = data.hypotheses;
-    $("#radarStatus").textContent = rows.length ? `${fmt(rows.length)} последних гипотез` : "Ожидаем наблюдения";
-    $("#radarRows").innerHTML = rows.map(row => `<details class="activity-details"><summary>${esc(row.actor || "Компания уточняется")} · ${esc(RADAR_TOPICS[row.scenario])} · ${esc(RADAR_STATES[row.state])}</summary>
-      <p>${esc(OPPORTUNITY_STATES[row.opportunity])} · ${esc(row.next_action)}</p>
-      <p>${row.inn ? `ИНН ${esc(row.inn)}` : "Уточнить ИНН"}${row.project_ref ? ` · ${esc(row.project_ref)}` : ""}</p>
-      <ul>${Object.entries(row.checks).filter(([key]) => key !== "cross").map(([key, check]) => `<li>${esc(CHECK_LABELS[key])} · ${esc(CHECK_STATES[check.state])} · ${esc(check.reason)}</li>`).join("")}</ul>
-      ${row.checks.cross && row.checks.cross.checks ? `<details><summary>Перекрёстные проверки · сценарий ${esc(row.checks.cross.scenario_version)}</summary>
-        <ul>${Object.entries(row.checks.cross.checks).map(([key, check]) => `<li>${esc(CROSS_LABELS[key] || key)} · ${esc(CHECK_STATES[check.state])} · ${esc(check.reason)}</li>`).join("")}</ul>
-        ${row.checks.cross.missing_predicates.length ? `<p>Не хватает: ${esc(row.checks.cross.missing_predicates.map(key => CROSS_LABELS[key] || key).join(", "))}</p>` : ""}
-        <p>Условия продукта: ${esc(row.checks.cross.product_conditions.join("; "))}</p></details>` : ""}
-      <ul>${row.evidence.map(item => `<li>${evidenceLink(item.origin, "Источник")} · ${esc(item.stage === "planned" ? "план" : item.stage === "cancelled" ? "отмена" : "наблюдение")} · ${esc(item.quote)}</li>`).join("")}</ul>
-      ${row.verification.map(task => `<p>${esc(TASK_STATES[task.state])} · попыток ${fmt(task.attempts)}${task.next_at && task.state === "retry" ? ` · после ${esc(new Date(task.next_at * 1000).toLocaleString("ru"))}` : ""}</p>`).join("")}</details>`).join("");
-    const latency = data.llm_latency_ms_24h;
-    $("#radarMeta").innerHTML = `<p>${data.queue.map(item => `${esc(TASK_STATES[item.state])} ${fmt(item.n)}`).join(" · ") || "Очередь пуста"}</p>
-      <p>${latency.n ? `LLM за 24 часа · успешных замеров ${fmt(latency.n)} · p50 ${fmt(latency.p50)} мс · p95 ${fmt(latency.p95)} мс` : "За 24 часа нет успешных замеров LLM"}${Number.isFinite(data.tavily.requests) ? ` · Tavily ${fmt(data.tavily.requests)} запросов за день` : ""}</p>
-      ${data.trends.length ? data.trends.slice(0, 12).map(row => `<p>${esc(RADAR_TOPICS[row.topic.split(":")[0]])} · ${esc(row.region)} · ${row.payload.state === "exploratory" ? `${fmt(row.payload.recent_count)} / ${fmt(row.payload.recent_observations)} за 7 дней · ${fmt(row.payload.prior_count)} / ${fmt(row.payload.prior_observations)} за предыдущие 28 дней` : "Недостаточно сопоставимой истории"}</p>`).join("") : "<p>Недостаточно сопоставимой истории</p>"}`;
-    if (data.corpus_topics && data.corpus_topics.length) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Темы корпуса до сопоставления с ИНН · ${esc(data.corpus_topics[0].as_of)}</summary>${data.corpus_topics.map(row => `<p>${esc(row.label)} · ${esc(CORPUS_STATES[row.status] || row.status)} · ${row.windows.map((w, i) => `${fmt(row.topic_docs[i])} / ${fmt(row.total_docs[i])} (${esc(w.start)}–${esc(w.end)})`).join(" · ")}${row.growth !== null ? ` · рост доли ×${fmt(row.growth)}` : ""}${row.acceleration !== null ? ` · ускорение ${fmt(row.acceleration)}` : ""}</p>`).join("")}<p>Лемматизация: ${esc(data.corpus_topics[0].lemmatizer)} · пороги — эвристики до валидации</p></details>`);
-    if (data.series && data.series.length) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Ряды наблюдаемых предприятий</summary>${data.series.map(row => `<p>ИНН ${esc(row.inn)} · ${esc(row.metric)} · точек ${fmt(row.points)} · ADWIN: ${esc(SERIES_STATES[row.adwin.status] || row.adwin.status)} · baseline: ${esc(SERIES_STATES[row.baseline.status] || row.baseline.status)}</p>`).join("")}<p>Изменение распределения ряда не доказывает расширение или риск</p></details>`);
-    if (data.calendar) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Предпросмотр календаря</summary>${data.calendar.map(row => `<p>${esc(row.recorded_date || "Дата уточняется")} · ${esc(RADAR_TOPICS[row.scenario])} · ${esc(row.next_action)} · ${evidenceLink(row.origin,"Документ")}</p>`).join("") || "Нет подтверждённых проектов"}</details>`);
-    if (data.contract_calendar) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Календарь контрактов · ${fmt(data.contract_calendar.length)}</summary>${data.contract_calendar.slice(0, 30).map(row => `<p>${evidenceLink(row.evidence, row.project_id)} · ИНН ${esc(row.inn)} · ${esc({current_offer:"текущее предложение", future_hypothesis:"будущая гипотеза", closed:"закрыт"}[row.status])} · ${row.timeline.map(step => step.date ? `${esc(step.stage)} ${esc(step.date)} (${esc(step.date_basis)})` : `${esc(step.stage)}: ${esc(step.condition)}`).join(" → ")}</p>`).join("") || "Нет контрактов"}</details>`);
-    if (data.domino_increment) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Заказчик → поставщик по контрактам · включено ${fmt(data.domino_increment.edges_included)} из ${fmt(data.domino_increment.edges_total)}</summary><p>Заказчиков ${fmt(data.domino_increment.customers)} · поставщиков ${fmt(data.domino_increment.suppliers)} · новых кандидатов для проверки ${fmt(data.domino_increment.incremental_supplier_candidates)} (не офферы)</p>${data.domino_edges.slice(0, 30).map(edge => `<p>${esc(edge.customer_inn || "заказчик не установлен")} → ${esc(edge.supplier_inn)} · ${evidenceLink(edge.evidence_url, edge.contract_id)} · ${esc(edge.status === "included" ? "включено" : "исключено")}: ${esc(edge.reasons.join("; "))}</p>`).join("")}</details>`);
-    if (data.domino) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Предпросмотр связей заказчика и поставщиков</summary>${data.domino.map(row => `<p>${esc(row.customer_inn)} → ${esc(row.supplier_inn)} · ${evidenceLink(row.origin,row.project_ref)}</p>`).join("") || "Нет подтверждённых связей"}</details>`);
-  } catch {
-    $("#radarStatus").textContent = "Радар сейчас недоступен";
-  }
-}
-$("#radarPanel").addEventListener("toggle", event => { if (event.currentTarget.open) loadRadar(); });
-
-async function loadRecords() {
-  const current = filter;
-  const kind = {sales: "product", risk: "risk"}[current];
-  const response = await fetch("/api/records" + (kind ? "?kind=" + kind : ""));
-  if (!response.ok) return;
-  const rows = await response.json();
-  if (current === filter && Array.isArray(rows)) { records = rows; renderFeed(); }
-}
-async function refreshFeed() {
-  const [,evs] = await Promise.all([loadRecords(), fetch("/api/events").then(r => r.json())]);
-  if (Array.isArray(evs)) evs.forEach(e => events.set(e.id,e));
-  await loadStats(); renderAll(); await loadRecommendations();
-}
-async function boot() {
-  const [,evs] = await Promise.all([loadRecords(), fetch("/api/events").then(r => r.json())]);
-  (Array.isArray(evs) ? evs : []).reverse().forEach((e, i) => events.set(e.id, { ...e, _t: i }));
-  loadActivity();
-  loadRadar();
-  await loadStats(); renderAll(); movePill(); loadDiag(); loadRecommendations();
-  $("#lawSector").onchange = loadLegislation;
-  loadLegislation();
-  setInterval(() => {refreshFeed().catch(() => {}); loadDiag(); loadLegislation(); loadActivity(); loadRadar();}, 30000);
-  const es = new EventSource("/api/stream");
-  es.onopen = () => { $("#live").classList.add("on"); $("#liveTxt").textContent = "поток подключён"; };
-  es.onerror = () => { $("#live").classList.remove("on"); $("#liveTxt").textContent = "переподключение…"; };
-  es.addEventListener("record", (m) => {
-    const r = JSON.parse(m.data); records = [r, ...records.filter((x) => x.record_id !== r.record_id)];
-    fresh.add(r.record_id); setTimeout(() => fresh.delete(r.record_id), 60000);
-    arrived = r.record_id; renderAll(); arrived = null; loadStats();
-  });
-  es.addEventListener("event", (m) => { const e = JSON.parse(m.data); events.set(e.id, { ...e, _t: Date.now() }); renderLog(); renderTiles(); loadStats(); });
-}
-
-
-/* --- Почему нет сигнала ----------------------------------------------------------------- */
-const D = { level: null, reason: null, page: 1, item: null, optsLoaded: false };
-const STAGE_RU = { parser: "парсер", mapper: "маппер", validator: "валидатор", rules: "правила", signal: "сигнал", events: "события", unknown: "—" };
-function diagQuery(extra = {}) {
-  const f = new FormData($("#diagFilters")), q = new URLSearchParams();
-  for (const [k, v] of f.entries()) if (v) { if (k === "polarity") q.set(v, "1"); else q.set(k, v); }
-  for (const [k, v] of Object.entries(extra)) q.set(k, v);
-  return q.toString();
-}
-function diagRow(level, x) {
-  const cls = ["dr", x.reason === "doc_signal" || x.reason === "signal" ? "ok" : "", x.flag ? "flag" : "", D.level === level && D.reason === x.reason ? "on" : ""].join(" ");
-  return `<div class="${cls}" role="button" tabindex="0" data-level="${level}" data-reason="${esc(x.reason)}" title="Показать эти случаи">
-    <div class="l"><span class="st">${esc(x.stage_label)}</span>${esc(x.label)}</div><div class="w">${esc(x.what)}</div><div class="n num">${fmt(x.count)}</div></div>`;
-}
-async function loadDiag() {
-  let d; try { d = await (await fetch("/api/diagnostics?" + diagQuery())).json(); } catch { return; }
-  if (d.error) return;
-  if (!D.optsLoaded) {
-    const f = $("#diagFilters");
-    f.source.insertAdjacentHTML("beforeend", d.options.sources.map((s) => `<option value="${esc(s)}">${esc(SRC[s] || s)}</option>`).join(""));
-    f.stage.insertAdjacentHTML("beforeend", d.options.stages.map((s) => `<option value="${s.stage}">${esc(s.label)}</option>`).join(""));
-    f.event_type.insertAdjacentHTML("beforeend", d.options.event_types.map((t) => `<option value="${t.type}">${esc(t.label)}${t.risk ? " · риск" : ""}</option>`).join(""));
-    D.optsLoaded = true;
-  }
-  $("#dDocTotal").textContent = `всего документов: ${fmt(d.document.total)}`;
-  $("#dEvTotal").textContent = `всего событий: ${fmt(d.event.total)}`;
-  $("#dDocs").innerHTML = d.document.reasons.map((x) => diagRow("document", x)).join("") || `<div class="empty" style="padding:18px 0">Нет документов по фильтру</div>`;
-  $("#dEvents").innerHTML = d.event.reasons.map((x) => diagRow("event", x)).join("") || `<div class="empty" style="padding:18px 0">Нет событий по фильтру</div>`;
-  if (D.reason) loadCases();
-}
-async function loadCases() {
-  const r = await (await fetch("/api/diagnostics/list?" + diagQuery({ level: D.level, reason: D.reason, page: D.page, per_page: 20 }))).json();
-  if (r.error) return;
-  const head = `<div class="dc-h"><b>${esc(r.label)} — ${fmt(r.total)}</b><small>${D.level === "document" ? "документы" : "события"} · страница ${r.page} из ${r.pages}</small></div>`;
-  const rows = r.items.map((x) => `<div class="dc ${D.item === x.id ? "on" : ""}" role="button" tabindex="0" data-id="${esc(x.id)}">
-      <time>${esc(when(x.published_at || x.event_date))}</time>
-      <div><div class="t">${esc(x.title || "—")}</div><div class="m">${D.level === "event" ? `${esc(x.event_type)} · ${esc(x.company_name || "компания не указана")}${x.inn ? " · ИНН " + esc(x.inn) : ""} · стадия: ${esc(STAGE_RU[x.stage] || x.stage)}` : `событий: ${x.n_events ?? 0}${x.parser_used ? " · парсер: " + esc(x.parser_used) : ""}`}</div></div>
-      <span class="src">${esc(SRC[x.source] || x.source || "")}</span></div>`).join("");
-  const pager = `<div class="pager"><button data-p="${r.page - 1}" ${r.page <= 1 ? "disabled" : ""}>← назад</button><span>${r.page} / ${r.pages}</span><button data-p="${r.page + 1}" ${r.page >= r.pages ? "disabled" : ""}>дальше →</button></div>`;
-  $("#diagCases").innerHTML = head + (rows || `<div class="empty" style="padding:18px">Нет случаев</div>`) + pager;
-}
-function evLine(e) {
-  return `<div><b>${esc(e.label)}</b> · ${esc(e.company_name || "компания не указана")}${e.inn ? " · ИНН " + esc(e.inn) : ""} — <i>${esc(e.reason_label)}</i> (${esc(e.stage_label)}): ${esc(e.explanation)} · <a data-open-event="${esc(e.id)}">открыть событие</a></div>`;
-}
-async function openItem(level, id) {
-  D.item = id;
-  const c = await (await fetch(`/api/diagnostics/item?level=${level}&id=${encodeURIComponent(id)}`)).json();
-  if (c.error) { $("#diagCard").innerHTML = ""; return; }
-  const src = `${esc(SRC[c.source] || c.source)}${c.url ? ` · <a class="link" href="${esc(c.url)}" target="_blank" rel="noopener">открыть источник</a>` : ""}`;
-  if (level === "document") {
-    $("#diagCard").innerHTML = `<h4>${esc(c.title)}</h4>
-      <div class="why ${c.reason === "doc_signal" ? "ok" : ""}"><b>${esc(c.reason_label)}</b>${c.warning ? ` · ⚠ ${esc(c.warning)}` : ""}${c.note ? ` — ${esc(c.note)}` : ""}</div>
-      <dl><dt>Источник</dt><dd>${src}</dd><dt>Дата</dt><dd>${esc(when(c.published_at))}</dd><dt>Парсер</dt><dd>${esc(c.parser_label)}${c.llm_error ? ` (сбой модели: ${esc(c.llm_error)})` : ""}</dd><dt>Событий извлечено</dt><dd>${c.n_events ?? 0}</dd></dl>
-      ${c.events.length ? `<div class="evs">${c.events.map(evLine).join("")}</div>` : ""}
-      <div class="txt">${esc(c.text)}</div>`;
   } else {
-    const rel = c.related ? `<dt>Связанное событие</dt><dd><a data-open-event="${esc(c.related.id)}">${esc(c.related.title || c.related.id)}</a>${c.related.source ? " · " + esc(SRC[c.related.source] || c.related.source) : ""}</dd>` : "";
-    const comp = c.company ? `${esc(c.company.name)} · ИНН ${esc(c.inn)} · ${c.company.is_msp ? "МСП: " + esc(c.company.msp_category || "да") : "не МСП"}${c.company.region ? " · " + esc(c.company.region) : ""}` : `${esc(c.company_name || "не определена")}${c.inn ? " · ИНН " + esc(c.inn) : ""}`;
-    $("#diagCard").innerHTML = `<h4>${esc(c.label)}: ${esc(c.title)}</h4>
-      <div class="why ${c.reason === "signal" ? "ok" : ""}"><b>${esc(c.reason_label)}</b> · стадия: ${esc(c.stage_label)} — ${esc(c.explanation)}</div>
-      <dl><dt>Источник</dt><dd>${src}</dd><dt>Компания в тексте</dt><dd>${esc(c.company_name || "—")}${c.company_type ? " (" + esc(c.company_type) + ")" : ""}${c.role ? " · роль: " + (c.role === "object" ? "объект" : "субъект") : ""}</dd>
-      <dt>Найденная компания</dt><dd>${comp}</dd><dt>Парсер</dt><dd>${esc(c.parser_label)}</dd>
-      <dt>Цитата</dt><dd>${c.quote ? `<blockquote>${esc(c.quote)}</blockquote>${c.quote_found ? "найдена в тексте источника" : "<b>не найдена в тексте источника</b>"}` : "<b>нет цитаты</b>"}</dd>
-      ${rel}${c.triggers.length ? `<dt>Триггеры</dt><dd>${c.triggers.map((t) => `${esc(t.trigger)} (${t.status === "active" ? "активен, ранг " + (t.rank ?? "—") : "отозван"})`).join("; ")}</dd>` : ""}
-      <dt>Документ</dt><dd><a data-open-doc="${esc(c.raw_id)}">все события этого документа</a></dd></dl>
-      <div class="txt">${esc(c.text)}</div>`;
+    const ev = new Map();
+    for (const t of act) {
+      const cur = ev.get(t.event_id) || { type: t.event_type, risk: false };
+      cur.risk ||= t.kind === "risk"; ev.set(t.event_id, cur);
+    }
+    for (const e of ev.values()) {
+      const key = e.type + (e.risk ? ":r" : ":s");
+      const cur = by.get(key) || { name: S.typeLabels[e.type] || e.type, risk: e.risk, n: 0 };
+      cur.n++; by.set(key, cur);
+    }
   }
-  $("#diagCard").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  return [...by.values()].sort((a, b) => b.n - a.n);
 }
-$("#diagFilters").addEventListener("change", () => { D.page = 1; loadDiag(); });
-$("#diag").addEventListener("click", (e) => {
-  const row = e.target.closest(".dr");
-  if (row) { D.level = row.dataset.level; D.reason = row.dataset.reason; D.page = 1; D.item = null; $("#diagCard").innerHTML = "";
-    document.querySelectorAll("#diag .dr").forEach((x) => x.classList.toggle("on", x === row)); loadCases(); return; }
-  const pg = e.target.closest(".pager button"); if (pg && !pg.disabled) { D.page = +pg.dataset.p; loadCases(); return; }
-  const ev = e.target.closest("[data-open-event]"); if (ev) { openItem("event", ev.dataset.openEvent); return; }
-  const dc = e.target.closest("[data-open-doc]"); if (dc) { openItem("document", dc.dataset.openDoc); return; }
-  const c = e.target.closest(".dc"); if (c) { document.querySelectorAll("#diag .dc").forEach((x) => x.classList.toggle("on", x === c)); openItem(D.level, c.dataset.id); }
-});
-$("#diag").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".dr, .dc")) e.target.click(); });
-
-/* сегментированный фильтр с плавающей подложкой */
-function movePill() {
-  const b = $("#filter button.on"), p = $("#filter .pill"); if (!b) return;
-  p.style.width = b.offsetWidth + "px"; p.style.transform = `translateX(${b.offsetLeft}px)`;
+function renderTypes() {
+  const rows = typeRows(), max = Math.max(1, ...rows.map((r) => r.n));
+  $("#types").innerHTML = rows.length ? rows.map((r) => `<div class="trow" data-name="${esc(r.name)}">
+    <div class="ln"><span>${esc(noRisk(r.name))}</span><span class="val ${r.risk ? "neg" : "pos"}">${r.risk ? MINUS : "+"}${fmt(r.n)}</span></div>
+    <div class="track"><i style="width:${Math.max(1, (r.n / max) * 100)}%;background:var(${r.risk ? "--red" : "--green"})"></i></div></div>`).join("")
+    : `<div class="muted" style="padding:16px 0">Активных сигналов нет</div>`;
 }
-addEventListener("resize", movePill); document.fonts?.ready.then(movePill);
-$("#filter").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  filter = b.dataset.f; document.querySelectorAll("#filter button").forEach((x) => x.classList.toggle("on", x === b)); movePill(); renderFeed(); loadRecords().catch(() => {});
-});
-let qt; $("#search").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim().toLowerCase(); renderFeed(); }, 120); });
-addEventListener("keydown", (e) => {
-  if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#search").focus(); }
-  if (e.key === "Escape" && document.activeElement === $("#search")) { $("#search").value = ""; query = ""; renderFeed(); $("#search").blur(); }
-});
-$("#logTabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { logFilter = b.dataset.s; renderLog(); } });
+function renderSources() {
+  const d = Object.entries(S.stats.documents || {}).sort((a, b) => b[1] - a[1]);
+  const total = d.reduce((a, [, x]) => a + x, 0);
+  $("#srcTotal").textContent = total ? `${fmt(total)} док.` : "";
+  const color = (i) => SRC_COLORS[Math.min(i, SRC_COLORS.length - 1)];
+  $("#stack").innerHTML = d.map(([s, x], i) => `<i style="flex-grow:${x};background:${color(i)}" title="${esc(srcName(s))}: ${fmt(x)}"></i>`).join("");
+  $("#srcLegend").innerHTML = d.map(([s, x], i) => `<div><i class="sq" style="background:${color(i)}"></i><span>${esc(srcName(s))}</span><b>${fmt(x)}</b><em>${total ? Math.round((x / total) * 1000) / 10 : 0}%</em></div>`).join("");
+}
 
-let toastT; function toast(msg) { const t = $("#toast"); t.querySelector("span").textContent = msg; t.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 1800); }
-$("#feed").addEventListener("click", (e) => {
-  const inn = e.target.closest(".inn");
-  if (inn) { navigator.clipboard?.writeText(inn.dataset.inn); toast(`ИНН ${inn.dataset.inn} скопирован`); return; }
-  const w = e.target.closest(".why-btn");
-  if (w) {
-    const rec = w.closest(".rec"), id = rec.dataset.id;
-    open.has(id) ? open.delete(id) : open.add(id);
-    rec.classList.toggle("open", open.has(id)); w.setAttribute("aria-expanded", open.has(id));
-  }
+/* ── модалки ─────────────────────────────────────────── */
+const modal = $("#modal");
+function openModal(html) { $("#mBody").innerHTML = html; if (!modal.open) modal.showModal(); $(".x", modal).focus(); }
+modal.addEventListener("click", (e) => { if (e.target === modal || e.target.closest("[data-close]")) modal.close(); });
+
+function signalModal(r) {
+  const k = kindOf(r), c = r.company || {}, e = r.event, [bl, bc] = KIND_BADGE[k];
+  const amt = money(e.amount);
+  const sub = [r.inn && `<span class="mono">ИНН ${esc(r.inn)}</span>`, c.region, c.msp_category, c.okved && `ОКВЭД ${c.okved}`, c.employees && `${fmt(c.employees)} чел.`]
+    .filter(Boolean).map((x) => x.startsWith("<") ? x : `<span>${esc(x)}</span>`).join("");
+  const ts = k === "retraction" ? r.triggers : active(r);
+  openModal(`<div class="m-top"><span class="badge ${bc}">${bl}</span><span>${esc(e.label)}</span></div>
+    <h2 id="mTitle">${esc(c.name || "Компания не определена")}</h2>
+    <div class="m-sub">${sub}</div>
+    <div class="m-nums">
+      ${scoreOf(r) !== null ? `<div><div class="k">Скор</div><div class="v">${scoreHTML(r, false)}</div></div>` : ""}
+      ${amt ? `<div><div class="k">Сумма</div><div class="v">${esc(amt)}</div></div>` : ""}
+      <div><div class="k">Уверенность</div><div class="v">${Math.round((e.confidence || 0) * 100)}%</div></div>
+      ${e.date ? `<div><div class="k">Дата события</div><div class="v">${esc(String(e.date).slice(0, 10))}</div></div>` : ""}
+    </div>
+    <div class="m-sec"><div class="k">Новость</div><div>${esc(shortOrg(e.title) || "—")}</div></div>
+    ${goodQuote(e.quote, e.title) ? `<div class="m-sec"><div class="k">Цитата</div><blockquote>${esc(shortOrg(e.quote))}</blockquote></div>` : ""}
+    ${ts.length ? `<div class="m-sec"><div class="k">${k === "risk" ? "Риски" : "Продукты"}</div><div class="trg">${ts.map((t) => `<div><b>${esc(noRisk(t.name))}</b>
+      <span class="mono ${t.kind === "risk" ? "neg" : "pos"}">${t.status === "active" ? (t.kind === "risk" ? MINUS : "+") + Math.round(t.score || 0) : "отозван"}</span>${t.why ? `<small>${esc(t.why)}</small>` : ""}</div>`).join("")}</div></div>` : ""}
+    <div class="m-sec src"><div class="k">Источник</div>${e.sources.map((s) => link(s.url, srcName(s.source))).join(", ")}</div>`);
+}
+
+async function newsModal(id) {
+  const e = S.events.find((x) => x.id === id); if (!e) return;
+  const [sl, sc] = NEWS_STATUS[e.status] || [e.status, ""];
+  const head = `<div class="m-top"><span class="badge ${sc}">${esc(sl)}</span><span>${esc(e.label)}</span></div>
+    <h2 id="mTitle">${esc(shortOrg(e.title || e.label))}</h2>`;
+  const body = (card) => {
+    const trs = (card && card.triggers) || [];
+    const name = (card && card.company && card.company.name) || coName(e);
+    return `${head}
+    <div class="m-sec"><div class="k">Компания</div><div>${name || e.inn ? `${esc(name || "—")}${e.inn ? ` <span class="mono muted">ИНН ${esc(e.inn)}</span>` : ""}` : `<span class="muted">Не определена</span>`}</div></div>
+    ${lastReason(e) ? `<div class="m-sec"><div class="k">Решение</div><div>${esc(srcText(lastReason(e)))}</div></div>` : ""}
+    <div class="m-sec src"><div class="k">Источник</div>${link(e.url, srcName(e.source))}</div>
+    ${goodQuote(e.quote, e.title) ? `<div class="m-sec"><div class="k">Цитата</div><blockquote>${esc(shortOrg(e.quote))}</blockquote></div>` : ""}
+    ${trs.length ? `<div class="m-sec"><div class="k">Триггеры</div><div class="chips">${trs.map((t) => `<span class="chip">${esc(noRisk(t.trigger))}${t.status === "active" ? "" : " · отозван"}</span>`).join("")}</div></div>` : ""}`;
+  };
+  openModal(body(null));
+  try {
+    const card = await getJSON(`/api/diagnostics/item?level=event&id=${encodeURIComponent(id)}`);
+    if (modal.open && $("#mTitle") && !card.error) $("#mBody").innerHTML = body(card);
+  } catch {}
+}
+
+function ingestModal(prefill = {}) {
+  openModal(`<h2 id="mTitle" style="margin-top:0">Проверить новость</h2>
+    <form class="ingest" id="ingestForm">
+      <label>Заголовок<input name="title" required maxlength="300" value="${esc(prefill.title || "")}"></label>
+      <label>Текст<textarea name="text" maxlength="5000">${esc(prefill.text || "")}</textarea></label>
+      <label>Источник<select name="source">${["manual", "rbc", "ria", "interfax", "tass"].map((s) => `<option value="${s}">${esc(srcName(s))}</option>`).join("")}</select></label>
+      <div class="actions"><button class="btn" type="button" data-close>Отмена</button><button class="btn primary" type="submit">Проверить</button></div>
+    </form><div class="result" id="ingestResult"></div>`);
+  $("#ingestForm").addEventListener("submit", submitIngest);
+}
+async function submitIngest(ev) {
+  ev.preventDefault();
+  const form = ev.currentTarget, btn = $("button[type=submit]", form), out = $("#ingestResult");
+  btn.disabled = true; btn.textContent = "Проверяем…"; out.innerHTML = "";
+  try {
+    const r = await fetch("/api/ingest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    if (d.status === "queued") out.innerHTML = `<div class="row">Новость поставлена в очередь, результат появится в списке после обработки.</div>`;
+    else if (!(d.events || []).length) out.innerHTML = `<div class="row">Событий компаний в тексте не найдено.</div>`;
+    else out.innerHTML = d.events.map((e) => {
+      const [sl, sc] = NEWS_STATUS[e.status] || [e.status, ""];
+      const rec = (d.records || []).find((x) => x.event.id === e.id);
+      return `<div class="row"><div class="ln"><span><span class="badge ${sc}">${esc(sl)}</span> ${esc(e.label)}</span>${rec ? scoreHTML(rec, false) : ""}</div>
+        <div>${esc(e.company_name || "Компания не определена")}${e.inn ? ` <span class="mono muted">ИНН ${esc(e.inn)}</span>` : ""}</div>
+        ${rec ? `<div class="chips">${active(rec).map((t) => `<span class="chip">${esc(noRisk(t.name))}</span>`).join("")}</div>` : `<div class="muted">${esc(lastReason(e))}</div>`}</div>`;
+    }).join("");
+    refresh();
+  } catch (err) {
+    out.innerHTML = `<div class="row neg">Не удалось проверить: ${esc(err.message)}</div>`;
+  } finally { btn.disabled = false; btn.textContent = "Проверить"; }
+}
+function readTxt(file) {
+  if (!file || !/\.txt$/i.test(file.name)) return;
+  file.text().then((t) => {
+    const lines = t.replace(/\r/g, "").split("\n");
+    const i = lines.findIndex((x) => x.trim());
+    ingestModal({ title: i >= 0 ? lines[i].trim().slice(0, 300) : "", text: lines.slice(i + 1).join("\n").trim().slice(0, 5000) });
+  });
+}
+
+/* ── навигация и события ─────────────────────────────── */
+function setTab(tab, push = true) {
+  if (!["signals", "news", "analytics"].includes(tab)) tab = "signals";
+  S.tab = tab;
+  document.querySelectorAll("#tabs button").forEach((b) => { b.classList.toggle("on", b.dataset.tab === tab); b.setAttribute("aria-selected", b.dataset.tab === tab); });
+  document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== "v-" + tab; });
+  if (push && location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+}
+$("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setTab(b.dataset.tab); });
+addEventListener("hashchange", () => setTab(location.hash.slice(1), false));
+
+function segClick(sel, fn) {
+  $(sel).addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    $(sel).querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); fn(b);
+  });
+}
+segClick("#sigFilter", (b) => { S.sigFilter = b.dataset.f; S.sigShown = PAGE; renderSignals(); });
+segClick("#sigSort", (b) => { S.sigSort = b.dataset.s; renderSignals(); });
+segClick("#newsFilter", (b) => { S.newsFilter = b.dataset.f; S.newsShown = PAGE; renderNews(); });
+segClick("#typeMode", (b) => { S.typeMode = b.dataset.m; renderTypes(); });
+let qt;
+const debounced = (fn) => (e) => { clearTimeout(qt); qt = setTimeout(() => fn(e.target.value.trim().toLowerCase()), 120); };
+$("#sigSearch").addEventListener("input", debounced((v) => { S.sigQuery = v; S.sigShown = PAGE; renderSignals(); }));
+$("#newsSearch").addEventListener("input", debounced((v) => { S.newsQuery = v; S.newsShown = PAGE; renderNews(); }));
+
+function showType(name) {
+  setTab("analytics");
+  if (S.typeMode !== "triggers") { S.typeMode = "triggers"; document.querySelectorAll("#typeMode button").forEach((x) => x.classList.toggle("on", x.dataset.m === "triggers")); renderTypes(); }
+  const row = [...document.querySelectorAll("#types .trow")].find((x) => x.dataset.name === name);
+  if (!row) return;
+  row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+}
+$("#sigList").addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-trigger]");
+  if (chip) { e.stopPropagation(); showType(chip.dataset.trigger); return; }
+  if (e.target.closest("[data-more]")) { S.sigShown += PAGE; renderSignals(); return; }
+  const row = e.target.closest(".sig"); if (!row) return;
+  const r = S.records.find((x) => x.record_id === row.dataset.id); if (r) signalModal(r);
 });
-const tip = $("#tip");
-document.addEventListener("mousemove", (e) => {
-  const t = e.target.closest("[data-tip]");
-  if (!t) { tip.classList.remove("on"); return; }
-  if (tip.textContent !== t.dataset.tip) tip.textContent = t.dataset.tip;
-  tip.classList.add("on");
-  tip.style.left = Math.min(e.clientX + 14, innerWidth - 316) + "px"; tip.style.top = Math.min(e.clientY + 16, innerHeight - tip.offsetHeight - 8) + "px";
+$("#newsTable").addEventListener("click", (e) => {
+  if (e.target.closest("[data-more]")) { S.newsShown += PAGE; renderNews(); return; }
+  const tr = e.target.closest("tr[data-id]"); if (tr) newsModal(tr.dataset.id);
 });
+for (const sel of ["#sigList", "#newsTable"]) $(sel).addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches(".sig, tr[data-id]")) e.target.click();
+});
+const drop = $("#drop");
+drop.addEventListener("click", () => ingestModal());
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); readTxt(e.dataTransfer.files[0]); });
+
+/* ── загрузка данных ─────────────────────────────────── */
+async function loadRecords() {
+  const [sales, risk, all] = await Promise.all(["?kind=product&limit=500", "?kind=risk&limit=500", "?limit=500"].map((q) => getJSON("/api/records" + q)));
+  const map = new Map();
+  for (const r of [...sales, ...risk, ...all.filter((x) => x.record_type === "retraction")]) map.set(r.record_id, r);
+  S.records = [...map.values()];
+  S.truncated = { sales: sales.length >= 500, risk: risk.length >= 500 };
+  for (const r of S.records) { S.typeLabels[r.event.type] = r.event.label; if (r.company && r.company.name) S.innNames[r.inn] = r.company.name; }
+}
+async function loadEvents() {
+  S.events = await getJSON("/api/events?limit=100000");
+  for (const e of S.events) S.typeLabels[e.type] = e.label;
+}
+async function loadTriggers() { S.triggers = await getJSON("/api/triggers?limit=100000"); }
+async function loadStats() { const s = await getJSON("/api/stats"); if (!s.error) S.stats = s; }
+
+let busy = false;
+async function refresh() {
+  if (busy) return; busy = true;
+  try {
+    await Promise.allSettled([loadStats(), loadRecords(), loadEvents(), loadTriggers()]);
+    renderSignals(); renderNews(); renderAnalytics();
+  } finally { busy = false; }
+}
+let liveT;
+function boot() {
+  setTab(location.hash.slice(1) || "signals", false);
+  refresh();
+  setInterval(refresh, 60000);
+  try {
+    const es = new EventSource("/api/stream");
+    const later = () => { clearTimeout(liveT); liveT = setTimeout(refresh, 3000); };
+    es.addEventListener("record", later);
+    es.addEventListener("event", later);
+  } catch {}
+}
 boot();
 </script>
 </body>
