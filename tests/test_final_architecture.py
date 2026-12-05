@@ -352,3 +352,13 @@ class DiscoveryGuardTest(Base):
         r = CompanyDiscovery(self.store, FakeFns(TWINS, PROFILES)).discover(
             "Дрэгонфлай", "Группа компаний «Дрэгонфлай» из Екатеринбурга открыла швейный цех.")
         self.assertEqual(r["status"], "ambiguous")
+
+
+class ActorGroundingTest(Base):
+    def test_sales_event_requires_company_in_quote(self):
+        """Регрессия свежего цикла: «Тирзепатид вышел на рынок» дал новый канал сбыта аптечной сети."""
+        self.store.add_raw(Document(source="new_retail", source_type="news",
+                                    title="DSM Group: продажи лекарств в аптеках выросли",
+                                    text="Лидер рынка — сеть ООО «ЭкоПак». Тирзепатид вышел на российский рынок в 2025 году."))
+        Scheduler(self.ctx).run_cycle(collect=False)
+        self.assertEqual(self.store.rows("SELECT COUNT(*) n FROM triggers WHERE kind='product'")[0]["n"], 0)

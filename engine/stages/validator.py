@@ -37,6 +37,10 @@ def _ru(x: float) -> str:
     return f"{x:.2f}".replace(".", ",")
 
 
+def ctx_polarity(ctx, event_type: str) -> str:
+    return ctx.catalog.polarity(event_type)
+
+
 def quote_found(quote: str, raw_text: str) -> bool:
     q = _canon(quote)
     return len(q) >= 10 and q in _canon(raw_text)
@@ -157,6 +161,14 @@ class Validator:
         if not quote_found(row["quote"], raw_text):
             return self.finish(row, False, reasons + ["Цитата не найдена в тексте источника"], "quote_not_found")
         reasons.append("Цитата найдена в источнике")
+        attrs = row.get("attributes")
+        attrs = json.loads(attrs) if isinstance(attrs, str) and attrs else (attrs or {})
+        if (row["parser"] != "structured" and attrs.get("actor_grounded") is False and not attrs.get("brand")
+                and not row.get("parent_id") and row["event_type"] != "INDUSTRY_SUPPORT"
+                and ctx_polarity(self.ctx, row["event_type"]) == "sales"):
+            # компания есть в тексте, но цитата о другом: «Тирзепатид вышел на рынок» не новый канал аптечной сети
+            return self.finish(row, False, reasons + ["Компания не упомянута в цитате, подтверждающей событие"],
+                               "actor_not_in_quote")
         # 4. противоречивые события
         src = {"source":row["source"], "url":row["url"], "raw_id":row["raw_id"], "trust":self.trust(row),
                "content":short_hash(_canon(row["quote"])), "origin":row["origin_key"] or row["url"],
