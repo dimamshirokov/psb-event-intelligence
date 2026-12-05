@@ -5,6 +5,7 @@ import re
 import time
 from datetime import date, datetime, timedelta
 
+from . import crosscheck
 from .models import MOSCOW, short_hash
 from .textutil import inn_is_valid, norm
 
@@ -111,7 +112,7 @@ def _snapshot(event):
     return {"id": "ev_" + short_hash(json.dumps(fields, sort_keys=True, ensure_ascii=False)), **fields}
 
 
-def _checks(store, h, facts):
+def _checks(store, h, facts, as_of=None):
     company = store.company(h["inn"]) or {} if h["inn"] else {}
     valid = [item for item in facts if item["fact_state"] == "validated" and item["origin"] and item["quote"]]
     contrary = [item for item in facts if item["fact_state"] == "validated" and item["event_type"] == "CONTRACT_TERMINATION"
@@ -129,14 +130,18 @@ def _checks(store, h, facts):
         "product_need": {"state": "fail" if funded else "pass" if need else "unknown",
                          "reason": "Цитата о потребности или уже полученном финансировании",
                          "evidence": [item["id"] for item in funded or need]},
+        # Перекрёстные проверки по сценарию (роль, независимость, время, сумма, ОКВЭД, подписание).
+        "cross": crosscheck.cross_checks(company, h["scenario"], facts,
+                                         as_of or datetime.now(MOSCOW).date().isoformat()),
     }
 
 
-def _refresh(store, hypothesis_id):
+def _refresh(store, hypothesis_id, as_of=None):
     h = store.rows("SELECT * FROM hypotheses WHERE id=?", (hypothesis_id,))[0]
     facts = store.rows("SELECT e.* FROM hypothesis_evidence l JOIN event_evidence e ON e.id=l.evidence_id "
                        "WHERE l.hypothesis_id=? ORDER BY e.id", (hypothesis_id,))
-    checks = _checks(store, h, facts)
+    checks = _checks(store, h, facts, as_of)
+    cross = checks.get("cross") or {}
     if not facts:
         state, opportunity, action = "closed", "closed", "Исходный факт перенесён или уточнён"
     elif checks["contradiction"]["state"] == "fail":
@@ -149,6 +154,11 @@ def _refresh(store, hypothesis_id):
         opportunity = {"pass": "eligible_for_contact", "fail": "closed", "unknown": "needs_clarification"}[need]
         action = {"pass": "Уточнить параметры финансирования", "fail": "Потребность закрыта по источнику",
                   "unknown": "Уточнить потребность и действующее финансирование"}[need]
+        stale = (cross.get("checks") or {}).get("timing", {}).get("state") == "fail"
+        missing = [m for m in cross.get("missing_predicates", []) if m not in {"entity", "fact"}]
+        if opportunity == "eligible_for_contact" and (stale or missing):
+            opportunity = "needs_clarification"  # потенциальная потребность не становится доказанным спросом
+            action = "Подтвердить: " + ", ".join((["актуальность факта"] if stale else []) + missing)
     else:
         state, opportunity, action = "needs_evidence", "needs_clarification", "Подтвердить факт и юрлицо"
     encoded = json.dumps(checks, ensure_ascii=False, sort_keys=True)
@@ -265,7 +275,7 @@ def process(ctx, limit=500):
                      "DO UPDATE SET evidence_id=excluded.evidence_id", (hid, event["id"], evidence["id"]))
             affected.add(hid)
         for hid in sorted(affected):
-            _refresh(store, hid)
+            _refresh(store, hid, as_of)
         if not rows and store.get_state("intelligence:trend").get("as_of") != as_of:
             for snapshot in trend_snapshot(store, as_of):
                 store.insert("trend_snapshots", snapshot)

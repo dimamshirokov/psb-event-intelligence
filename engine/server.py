@@ -144,9 +144,20 @@ def make_handler(sched: Scheduler, broker: Broker):
             if url.path == "/api/hypotheses":
                 return self._json(intelligence_dashboard(store, min(200, max(1, limit)),
                     p1_preview=ctx.settings.get("event_intelligence", {}).get("p1_preview", False)))
-            if url.path == "/api/sources":
-                from .source_registry import registry
-                return self._json(registry(store))
+            if url.path.startswith("/api/admin/") or url.path == "/api/sources":
+                from . import admin
+                allowed, reason = admin.authorized(self.headers)
+                if not allowed:
+                    return self._json({"error": reason}, 403)
+                if url.path == "/api/sources":
+                    from .source_registry import registry
+                    return self._json(registry(store))
+                if url.path == "/api/admin/overview":
+                    return self._json(admin.overview(store, min(200, max(1, limit))))
+                return self._json({"error": "not found"}, 404)
+            if url.path == "/api/scoring/config":
+                from .admin import scoring_coefficients
+                return self._json(scoring_coefficients())
             if url.path == "/api/funnel":
                 return self._json(api.funnel(store))
             if url.path == "/api/activity":

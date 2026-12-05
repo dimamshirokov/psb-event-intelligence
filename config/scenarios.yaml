@@ -1,0 +1,45 @@
+_comment: >
+  Сценарии радара (ТЗ 2.0, раздел 5). Описывают, какие доказательства нужны гипотезе, что её ослабляет и что
+  опровергает, и при каких условиях уместен банковский продукт. Это экспертная модель проверки, а не
+  статистическое доказательство причинности. Гипотеза потребности не превращается в доказанный спрос:
+  итоговое действие — уточнить потребность у клиента. Точный кассовый разрыв не рассчитывается без данных
+  о расходах и остатках.
+version: sc-1
+authoritative_sources: [corpmsp, frp, fasie, mineconomy, my_business, export67, zakupki, tenderguru, sprosradar,
+                        fns_support, work_russia, mb35, technopark16, himgrad]
+scenarios:
+  production:
+    label: Производство — площадка, найм, оборудование, запуск
+    stages: [площадка, найм, оборудование, запуск]
+    required: [entity, fact]
+    weakening: [single_non_authoritative_source, okved_mismatch, stale_fact, no_amount]
+    refuting: [cancellation, contract_termination, not_msp, liquidation]
+    max_age_days: 180
+    okved_prefixes: ["10", "11", "13", "14", "15", "16", "17", "18", "20", "22", "23", "25", "26", "27", "28", "29",
+                     "30", "31", "32", "33"]
+    product_conditions:
+      - "подтверждённое МСП и факт расширения → уточнить потребность в инвестиционном кредите или лизинге"
+      - "явное подтверждение уже полученного финансирования → потребность закрыта"
+  food_service:
+    label: Общепит — анонс, аренда, оснащение, открытие
+    stages: [анонс, аренда, оснащение, открытие]
+    required: [entity, fact]
+    weakening: [single_non_authoritative_source, okved_mismatch, stale_fact]
+    refuting: [cancellation, not_msp, liquidation]
+    max_age_days: 120
+    okved_prefixes: ["56", "55", "47", "10"]
+    product_conditions:
+      - "открытие точки подтверждено → эквайринг и расчётное обслуживание новой точки"
+      - "анонс без даты открытия → наблюдать, проверить аренду и оснащение"
+  contract:
+    label: Контракт — подписан, условия аванса и оплаты, исполнение, приёмка, оплата
+    stages: [подписан, аванс_и_оплата, исполнение, приёмка, оплата]
+    required: [entity, fact, contract_signed]
+    weakening: [no_amount, stale_fact, unknown_payment_terms]
+    refuting: [contract_termination, not_msp, liquidation]
+    max_age_days: 365
+    okved_prefixes: []
+    product_conditions:
+      - "подписанный контракт + доказанные предварительные расходы + отсрочка оплаты → гипотеза потребности в оборотном финансировании или банковской гарантии"
+      - "достаточный аванс или уже полученное финансирование → пересмотреть гипотезу"
+      - "извещение о закупке не является победой или подписанным контрактом"
