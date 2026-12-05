@@ -89,7 +89,7 @@ def run(ctx, limit=5000):
                     default=0,
                 ),
             )
-            if r["score"] is None and not expired:
+            if ctx.notifiers and r["score"] is None and not expired:
                 new_events[r["event_id"]] = r["inn"]
         ctx.store._x(
             "WITH ordered AS (SELECT id,ROW_NUMBER() OVER (ORDER BY score DESC,rowid) pos FROM triggers"

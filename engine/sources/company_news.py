@@ -27,7 +27,7 @@ class CompanyNewsSource:
                 "SELECT t.inn FROM triggers t LEFT JOIN source_state s ON s.source='rbc-company:'||t.inn "
                 "WHERE t.status='active' AND t.score IS NOT NULL AND "
                 "COALESCE(json_extract(s.state,'$.checked_at'),0) < ? "
-                "GROUP BY t.inn ORDER BY MAX(t.score) DESC,t.inn LIMIT 1",
+                "GROUP BY t.inn ORDER BY MAX(t.kind='product') DESC, MAX(t.score) DESC,t.inn LIMIT 1",
                 (time.time() - self.revisit_days * 86400,),
             )
             if not rows:

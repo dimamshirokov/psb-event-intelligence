@@ -1,4 +1,4 @@
-_comment: Коннекторы. enabled=true — опрашиваются в `python -m engine live` / `watch`. Доступность проверена с macOS 04.12.2026,
+_comment: Коннекторы. enabled=true — опрашиваются в `python -m engine live` / `watch`. Доступность проверена с macOS 04–05.12.2026,
   см. README «Источники».
 poll_interval_sec: 600
 sources:
@@ -57,9 +57,8 @@ sources:
   interval_seconds: 600
 - name: rbc
   kind: rss
-  enabled: false
+  enabled: true
   url: https://rssexport.rbc.ru/rbcnews/news/30/full.rss
-  _note: 403 Forbidden (nginx) с браузерным User-Agent, 04.12.2026
   interval_seconds: 600
 - name: hh
   kind: hh
@@ -94,3 +93,56 @@ sources:
   kind: laws
   enabled: true
   interval_seconds: 900
+  pages_per_poll: 3
+  window_days: 7
+  history: true
+- name: fedresurs
+  kind: fedresurs
+  enabled: false
+  interval_seconds: 900
+  per_poll: 100
+
+- name: business_online
+  kind: rss
+  enabled: true
+  url: https://www.business-gazeta.ru/rss.xml
+  interval_seconds: 900
+- name: agroinvestor
+  kind: rss
+  enabled: true
+  url: https://www.agroinvestor.ru/feed/public-agronews.xml
+  per_poll: 35
+  interval_seconds: 900
+- name: oborot
+  kind: rss
+  enabled: true
+  url: https://oborot.ru/feed/
+  interval_seconds: 900
+- name: corpmsp
+  kind: development_news
+  enabled: true
+  per_poll: 20
+  pages_per_poll: 2
+  interval_seconds: 1800
+- name: frp
+  kind: development_news
+  enabled: true
+  per_poll: 8
+  interval_seconds: 1800
+- name: work_russia
+  kind: work_russia
+  enabled: true
+  per_poll: 8
+  min_delta: 3
+  min_growth: 0.3
+  interval_seconds: 21600
+- name: my_business
+  kind: development_news
+  enabled: true
+  per_poll: 6
+  interval_seconds: 1800
+- name: mineconomy
+  kind: development_news
+  enabled: true
+  per_poll: 6
+  interval_seconds: 1800

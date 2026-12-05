@@ -54,10 +54,14 @@ def list_events(store: Store, catalog: Catalog, limit: int = 300) -> list[dict]:
     return [event_view(store, catalog, e, bool(e["has_tr"])) for e in rows]
 
 
-def list_records(store: Store, catalog: Catalog, limit: int = 300) -> list[dict]:
-    """Поток «ИНН + событие + триггеры»: по одной записи на событие (отозванные — как retraction)."""
-    evs = store.rows("SELECT e.*, MAX(t.created_at) last, MIN(t.status) tstatus FROM triggers t"
-                     " JOIN company_events e ON e.id = t.event_id GROUP BY e.id ORDER BY last DESC LIMIT ?", (limit,))
+def list_records(store: Store, catalog: Catalog, limit: int = 300, kind: str | None = None) -> list[dict]:
+    """В каждой витрине лимит применяется после фильтра по типу сигнала."""
+    evs = store.rows(
+        "SELECT e.*, MAX(t.created_at) last FROM triggers t JOIN company_events e ON e.id=t.event_id"
+        " WHERE (:kind IS NULL OR (t.kind=:kind AND t.status='active' AND e.is_valid=1)) "
+        " GROUP BY e.id ORDER BY last DESC, MAX(t.rowid) DESC LIMIT :limit",
+        {"kind": kind, "limit": limit},
+    )
     out = []
     for e in evs:
         trs = store.rows("SELECT * FROM triggers WHERE event_id=? ORDER BY rank IS NULL, rank, rowid", (e["id"],))
@@ -84,6 +88,15 @@ def funnel(store: Store) -> dict:
         " COUNT(CASE WHEN is_valid=1 THEN 1 END) validated FROM company_events WHERE event_type IN ("
         + ",".join("?" for _ in risks) + ")", tuple(risks))[0]
     risk_flow["active_triggers"] = kinds.get("risk",0)
+    mapping_losses = store.rows(
+        "SELECT coalesce(reason_code,'legacy_unknown') reason, COUNT(*) n"
+        " FROM company_events WHERE status='not_found' GROUP BY 1 ORDER BY n DESC, reason"
+    )
+    docs_without_events = store.rows(
+        "SELECT COUNT(*) n FROM raw_news WHERE status='processed' AND outcome_code IN"
+        " ('no_events','llm_failed_no_events')"
+    )[0]["n"]
+
     return {
         "negative_events":risk_flow["extracted"], "risk_funnel":risk_flow, "identified_companies":store.rows("SELECT count(DISTINCT inn) n FROM company_events WHERE status IN ('mapped','validated')")[0]["n"],
         "recommendations":store.rows("SELECT count(*) n FROM recommendations")[0]["n"],
@@ -91,6 +104,9 @@ def funnel(store: Store) -> dict:
         "validated": {"valid": valid.get("1", 0), "invalid": valid.get("0", 0)},
         "triggers": tr, "trigger_kinds": kinds,
         "parsers": store.status_counts("company_events", "parser"),
+        "document_parsers": store.status_counts("raw_news WHERE parser_used IS NOT NULL", "parser_used"),
+        "documents_without_events": docs_without_events,
+        "mapping_losses": {row["reason"]: row["n"] for row in mapping_losses},
         "stages": [{"stage": s, "label": label, "table": t} for s, label, t in STAGE_TABLES],
     }
 

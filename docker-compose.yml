@@ -13,6 +13,8 @@ services:
       LLM_BASE_URL: ${DOCKER_LLM_BASE_URL:-${LLM_BASE_URL:-}}
       LLM_MODEL: ${LLM_MODEL:-}
       PSB_WEBHOOK_URL: ${PSB_WEBHOOK_URL:-}
+      FEDRESURS_LOGIN: ${FEDRESURS_LOGIN:-}
+      FEDRESURS_PASSWORD: ${FEDRESURS_PASSWORD:-}
     volumes:
       - state:/state
       - notifications:/app/output

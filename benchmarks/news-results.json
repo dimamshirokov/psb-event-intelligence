@@ -1,0 +1,4213 @@
+{
+  "rules-release": {
+    "mode": "rules",
+    "workers": 4,
+    "wall_seconds": 0.008758540963754058,
+    "documents_per_second": 7763.850198498593,
+    "p50_seconds": 9.599956683814526e-05,
+    "p95_seconds": 0.00016620801761746407,
+    "fallbacks": 0,
+    "by_event": {
+      "BANKRUPTCY": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "BRANCH_OPENING": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "CAPITAL_SPLIT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "CONSTRUCTION_TENDER_WIN": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "CONTRACT_TERMINATION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "COURT_CLAIM": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "ENFORCEMENT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "FOREIGN_TRADE": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "HIRING_GROWTH": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "INDUSTRY_SUPPORT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "LIQUIDATION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_CONTRACT": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_HOLDING_COMPANY": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_SALES_CHANNEL": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "STAFF_REDUCTION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "TAX_PROBLEM": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "TENDER_WIN": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      }
+    },
+    "metrics_by_sample": {
+      "editorial": {
+        "BANKRUPTCY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "BRANCH_OPENING": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "COURT_CLAIM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "ENFORCEMENT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "FOREIGN_TRADE": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "HIRING_GROWTH": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "LIQUIDATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_CONTRACT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "STAFF_REDUCTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TAX_PROBLEM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        }
+      },
+      "editorial_holdout": {
+        "BANKRUPTCY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "BRANCH_OPENING": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": null,
+          "recall": 0.0
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "COURT_CLAIM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "ENFORCEMENT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "FOREIGN_TRADE": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "HIRING_GROWTH": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "LIQUIDATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_CONTRACT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": null,
+          "recall": 0.0
+        },
+        "STAFF_REDUCTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TAX_PROBLEM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TENDER_WIN": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": null
+        }
+      },
+      "scenario": {
+        "BANKRUPTCY": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "BRANCH_OPENING": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "COURT_CLAIM": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "ENFORCEMENT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "FOREIGN_TRADE": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "HIRING_GROWTH": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "LIQUIDATION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_CONTRACT": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "STAFF_REDUCTION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "TAX_PROBLEM": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "TENDER_WIN": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      }
+    },
+    "documents": [
+      {
+        "id": "branch1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0007309999782592058,
+        "completion_seconds": 0.0009067079517990351
+      },
+      {
+        "id": "branch2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00011833407916128635,
+        "completion_seconds": 0.0011234160047024488
+      },
+      {
+        "id": "hiring1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.791708387434483e-05,
+        "completion_seconds": 0.0012220828793942928
+      },
+      {
+        "id": "hiring2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.112502448260784e-05,
+        "completion_seconds": 0.0016545827966183424
+      },
+      {
+        "id": "contract1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0001115831546485424,
+        "completion_seconds": 0.0015480408910661936
+      },
+      {
+        "id": "contract2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010991701856255531,
+        "completion_seconds": 0.0014197078999131918
+      },
+      {
+        "id": "tender1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TENDER_WIN"
+        ],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.183391764760017e-05,
+        "completion_seconds": 0.0017925829160958529
+      },
+      {
+        "id": "tender2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TENDER_WIN"
+        ],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.658412843942642e-05,
+        "completion_seconds": 0.002086582826450467
+      },
+      {
+        "id": "construction1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "predicted": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.125005453824997e-05,
+        "completion_seconds": 0.001987457973882556
+      },
+      {
+        "id": "construction2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "predicted": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.341693319380283e-05,
+        "completion_seconds": 0.0018816657830029726
+      },
+      {
+        "id": "channel1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 7.958291098475456e-05,
+        "completion_seconds": 0.002442082855850458
+      },
+      {
+        "id": "channel2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010341615416109562,
+        "completion_seconds": 0.00834849989041686
+      },
+      {
+        "id": "foreign1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "FOREIGN_TRADE",
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "FOREIGN_TRADE",
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00012945802882313728,
+        "completion_seconds": 0.008498040959239006
+      },
+      {
+        "id": "foreign2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "FOREIGN_TRADE"
+        ],
+        "predicted": [
+          "FOREIGN_TRADE"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.858398698270321e-05,
+        "completion_seconds": 0.00862820795737207
+      },
+      {
+        "id": "industry1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "predicted": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.012501686811447e-05,
+        "completion_seconds": 0.0025407078210264444
+      },
+      {
+        "id": "industry2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "predicted": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.070802479982376e-05,
+        "completion_seconds": 0.0026372908614575863
+      },
+      {
+        "id": "holding1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "predicted": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.558412082493305e-05,
+        "completion_seconds": 0.002727624960243702
+      },
+      {
+        "id": "holding2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "predicted": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 7.40408431738615e-05,
+        "completion_seconds": 0.0028065829537808895
+      },
+      {
+        "id": "tax1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TAX_PROBLEM"
+        ],
+        "predicted": [
+          "TAX_PROBLEM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.695805445313454e-05,
+        "completion_seconds": 0.0028982500080019236
+      },
+      {
+        "id": "tax2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TAX_PROBLEM"
+        ],
+        "predicted": [
+          "TAX_PROBLEM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0001360420137643814,
+        "completion_seconds": 0.0030391248874366283
+      },
+      {
+        "id": "court1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "COURT_CLAIM"
+        ],
+        "predicted": [
+          "COURT_CLAIM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.200000204145908e-05,
+        "completion_seconds": 0.003143124980852008
+      },
+      {
+        "id": "court2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "COURT_CLAIM"
+        ],
+        "predicted": [
+          "COURT_CLAIM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.491597302258015e-05,
+        "completion_seconds": 0.0032457909546792507
+      },
+      {
+        "id": "enforce1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "ENFORCEMENT"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.608400821685791e-05,
+        "completion_seconds": 0.0033379578962922096
+      },
+      {
+        "id": "enforce2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "ENFORCEMENT"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.074985817074776e-05,
+        "completion_seconds": 0.0034238749649375677
+      },
+      {
+        "id": "capital1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [
+          "CAPITAL_SPLIT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.387491106987e-05,
+        "completion_seconds": 0.0035126658622175455
+      },
+      {
+        "id": "capital2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [
+          "CAPITAL_SPLIT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.645886555314064e-05,
+        "completion_seconds": 0.0036044158041477203
+      },
+      {
+        "id": "bankrupt1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BANKRUPTCY"
+        ],
+        "predicted": [
+          "BANKRUPTCY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.474988862872124e-05,
+        "completion_seconds": 0.003693915903568268
+      },
+      {
+        "id": "bankrupt2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BANKRUPTCY"
+        ],
+        "predicted": [
+          "BANKRUPTCY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 7.862504571676254e-05,
+        "completion_seconds": 0.0037777498364448547
+      },
+      {
+        "id": "liquid1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "LIQUIDATION"
+        ],
+        "predicted": [
+          "LIQUIDATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 7.237493991851807e-05,
+        "completion_seconds": 0.0038549997843801975
+      },
+      {
+        "id": "liquid2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "LIQUIDATION"
+        ],
+        "predicted": [
+          "LIQUIDATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00012116692960262299,
+        "completion_seconds": 0.003981290850788355
+      },
+      {
+        "id": "staff1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "STAFF_REDUCTION"
+        ],
+        "predicted": [
+          "STAFF_REDUCTION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 6.754091009497643e-05,
+        "completion_seconds": 0.004053832963109016
+      },
+      {
+        "id": "staff2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "STAFF_REDUCTION"
+        ],
+        "predicted": [
+          "STAFF_REDUCTION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 6.816699169576168e-05,
+        "completion_seconds": 0.004127082880586386
+      },
+      {
+        "id": "termination1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONTRACT_TERMINATION"
+        ],
+        "predicted": [
+          "CONTRACT_TERMINATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.77920538187027e-05,
+        "completion_seconds": 0.004219457972794771
+      },
+      {
+        "id": "termination2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONTRACT_TERMINATION"
+        ],
+        "predicted": [
+          "CONTRACT_TERMINATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00017316685989499092,
+        "completion_seconds": 0.0043990828562527895
+      },
+      {
+        "id": "negative1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.895783685147762e-05,
+        "completion_seconds": 0.004501207964494824
+      },
+      {
+        "id": "negative2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 7.954100146889687e-05,
+        "completion_seconds": 0.004587332950904965
+      },
+      {
+        "id": "negative3",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.983297549188137e-05,
+        "completion_seconds": 0.004641999956220388
+      },
+      {
+        "id": "negative4",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.875008016824722e-05,
+        "completion_seconds": 0.004695332841947675
+      },
+      {
+        "id": "negative5",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.516611807048321e-05,
+        "completion_seconds": 0.004744957899674773
+      },
+      {
+        "id": "negative6",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.891608841717243e-05,
+        "completion_seconds": 0.004798207897692919
+      },
+      {
+        "id": "negative7",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.791693598031998e-05,
+        "completion_seconds": 0.004839874804019928
+      },
+      {
+        "id": "negative8",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.179208427667618e-05,
+        "completion_seconds": 0.0049358748365193605
+      },
+      {
+        "id": "mixed",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING",
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "BRANCH_OPENING",
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00013366620987653732,
+        "completion_seconds": 0.005074207903817296
+      },
+      {
+        "id": "cnews-0",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_ultimatek_razvernet_private",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00015983288176357746,
+        "completion_seconds": 0.0052414999809116125
+      },
+      {
+        "id": "cnews-1",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_sitroniks_kt_i_rut_zaklyuchili",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0001567911822348833,
+        "completion_seconds": 0.00540433288551867
+      },
+      {
+        "id": "cnews-2",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/top/2026-12-01_kitaj_ogranichivaet_eksport",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0001962499227374792,
+        "completion_seconds": 0.005607874831184745
+      },
+      {
+        "id": "rss-00",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_megafon_uluchshil_uchastok_1",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.708316065371037e-05,
+        "completion_seconds": 0.005711207864806056
+      },
+      {
+        "id": "rss-01",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-04_gosudarstvo_vyshlo_iz_ambitsioznogo",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010337494313716888,
+        "completion_seconds": 0.005819499958306551
+      },
+      {
+        "id": "rss-02",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_oborot_ozon_v_period_rasprodazh",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00012404215522110462,
+        "completion_seconds": 0.005948874866589904
+      },
+      {
+        "id": "rss-03",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-04_naperekor_rabotodatelyu_sotrudnik",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00013175001367926598,
+        "completion_seconds": 0.006085583008825779
+      },
+      {
+        "id": "rss-04",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_ekosistema_ready_for_astra_popolnilas",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010483316145837307,
+        "completion_seconds": 0.006195457885041833
+      },
+      {
+        "id": "rss-05",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_kolichestvo_moshennicheskih_1",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00012816698290407658,
+        "completion_seconds": 0.00632824981585145
+      },
+      {
+        "id": "rss-06",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-01_gigantskij_marketplejs_vvodit",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00011645909398794174,
+        "completion_seconds": 0.006449207896366715
+      },
+      {
+        "id": "rss-07",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-11-25_microsoft_slomaet_bluetooth_v_windows",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0001334159169346094,
+        "completion_seconds": 0.006587957963347435
+      },
+      {
+        "id": "rss-08",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/magnit_zapustil_prodazhu_otechestvennykh_bananov_v_moskovskom_magazine/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00011737504974007607,
+        "completion_seconds": 0.00670991581864655
+      },
+      {
+        "id": "rss-09",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/tseny_na_detskie_novogodnie_podarki_v_rossii_za_god_vyrosli_na_8_9/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.0001218749675899744,
+        "completion_seconds": 0.006836749846115708
+      },
+      {
+        "id": "rss-10",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/reyting_runeta_nazval_luchshie_sayty_i_prilozheniya_2026_goda/",
+        "expected": [],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00016620801761746407,
+        "completion_seconds": 0.0070088328793644905
+      },
+      {
+        "id": "rss-12",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/apple_ispytyvaet_defitsit_komplektuyushchikh_dlya_remonta_iphone_duo/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010266690514981747,
+        "completion_seconds": 0.0071168330032378435
+      },
+      {
+        "id": "rss-13",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/x5_utverdila_vyplatu_dividendov_v_razmere_204_rubley_na_aktsiyu/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010154116898775101,
+        "completion_seconds": 0.007222832879051566
+      },
+      {
+        "id": "rss-14",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/fashion_buzz_i_brandquad_vyyavili_nezanyatye_nishi_na_fashion_rynke/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.958306327462196e-05,
+        "completion_seconds": 0.007327207829803228
+      },
+      {
+        "id": "rss-15",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/dom_lenta_obedinila_kanaly_prodazh_v_novoy_tsifrovoy_platforme/",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00011020805686712265,
+        "completion_seconds": 0.007442665984854102
+      },
+      {
+        "id": "rss-16",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/markirovka-vytesnit-s-rynka-do-60-nekachestvennoy-kabelnoy-produktsii-i-snizit-r-4-dekabrya-2026-285329/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00012154201976954937,
+        "completion_seconds": 0.007569083012640476
+      },
+      {
+        "id": "rss-18",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/infoline-x5-samokat-i-magnit-lidery-e-grocery-v-iii-kvartale-4-dekabrya-2026-285324/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 8.79999715834856e-05,
+        "completion_seconds": 0.007662124931812286
+      },
+      {
+        "id": "rss-19",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/sunlight-pochti-polovina-rossiyan-prevyshaet-byudzhet-na-novogodnie-podarki-4-dekabrya-2026-285322/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010349997319281101,
+        "completion_seconds": 0.00777020794339478
+      },
+      {
+        "id": "rss-20",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/m-video-prodazhi-obogrevateley-na-marketpleyse-vyrosli-na-36-za-poslednie-dve-ne-4-dekabrya-2026-285315/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00012195808812975883,
+        "completion_seconds": 0.007896707858890295
+      },
+      {
+        "id": "rss-21",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/l-or-al-provodit-tochechnye-sokrashcheniya-v-trekh-amerikanskikh-brendakh-4-dekabrya-2026-285295/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.741587564349174e-05,
+        "completion_seconds": 0.00799908279441297
+      },
+      {
+        "id": "rss-22",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/yandeks-tsvety-nazvali-tri-samykh-populyarnykh-napravleniya-dostavki-ko-dnyu-mat-3-dekabrya-2026-285284/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 9.287497960031033e-05,
+        "completion_seconds": 0.008096624864265323
+      },
+      {
+        "id": "rss-23",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/odezhda-i-obuv-zanimayut-37-ploshchadey-klyuchevykh-tts-sankt-peterburga-3-dekabrya-2026-285268/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.00010720803402364254,
+        "completion_seconds": 0.008208999875932932
+      }
+    ]
+  },
+  "local-one": {
+    "mode": "local",
+    "workers": 1,
+    "wall_seconds": 60.45025179092772,
+    "documents_per_second": 1.1248919232823664,
+    "p50_seconds": 0.4478152289520949,
+    "p95_seconds": 2.877379541983828,
+    "fallbacks": 1,
+    "by_event": {
+      "BANKRUPTCY": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "BRANCH_OPENING": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "CAPITAL_SPLIT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "CONSTRUCTION_TENDER_WIN": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "CONTRACT_TERMINATION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "COURT_CLAIM": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "ENFORCEMENT": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      },
+      "FOREIGN_TRADE": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "HIRING_GROWTH": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "INDUSTRY_SUPPORT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "LIQUIDATION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_CONTRACT": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_HOLDING_COMPANY": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_SALES_CHANNEL": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "STAFF_REDUCTION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "TAX_PROBLEM": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.5
+      },
+      "TENDER_WIN": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      }
+    },
+    "metrics_by_sample": {
+      "editorial": {
+        "BANKRUPTCY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "BRANCH_OPENING": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "COURT_CLAIM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "ENFORCEMENT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "FOREIGN_TRADE": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "HIRING_GROWTH": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "LIQUIDATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_CONTRACT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "STAFF_REDUCTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TAX_PROBLEM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        }
+      },
+      "editorial_holdout": {
+        "BANKRUPTCY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "BRANCH_OPENING": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": null,
+          "recall": 0.0
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "COURT_CLAIM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "ENFORCEMENT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "FOREIGN_TRADE": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "HIRING_GROWTH": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "LIQUIDATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_CONTRACT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "STAFF_REDUCTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TAX_PROBLEM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TENDER_WIN": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": null
+        }
+      },
+      "scenario": {
+        "BANKRUPTCY": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "BRANCH_OPENING": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "COURT_CLAIM": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "ENFORCEMENT": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6666666666666666,
+          "recall": 1.0
+        },
+        "FOREIGN_TRADE": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "HIRING_GROWTH": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6666666666666666
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "LIQUIDATION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_CONTRACT": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "STAFF_REDUCTION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "TAX_PROBLEM": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5
+        },
+        "TENDER_WIN": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      }
+    },
+    "documents": [
+      {
+        "id": "branch1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.246752833016217,
+        "completion_seconds": 4.246942166006193
+      },
+      {
+        "id": "branch2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4127323750872165,
+        "completion_seconds": 4.6605324158445
+      },
+      {
+        "id": "hiring1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4043816248886287,
+        "completion_seconds": 5.0650261249393225
+      },
+      {
+        "id": "hiring2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.48356716614216566,
+        "completion_seconds": 5.548705665860325
+      },
+      {
+        "id": "contract1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.43690087483264506,
+        "completion_seconds": 5.985680749872699
+      },
+      {
+        "id": "contract2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.3972393339499831,
+        "completion_seconds": 6.3830123748630285
+      },
+      {
+        "id": "tender1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TENDER_WIN"
+        ],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.39228004100732505,
+        "completion_seconds": 6.775393165880814
+      },
+      {
+        "id": "tender2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TENDER_WIN"
+        ],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.41517862514592707,
+        "completion_seconds": 7.190683999797329
+      },
+      {
+        "id": "construction1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "predicted": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.44445991702377796,
+        "completion_seconds": 7.635225790785626
+      },
+      {
+        "id": "construction2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "predicted": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4218592499382794,
+        "completion_seconds": 8.057201999938115
+      },
+      {
+        "id": "channel1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4113950829487294,
+        "completion_seconds": 8.468693707836792
+      },
+      {
+        "id": "channel2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.39505379111506045,
+        "completion_seconds": 8.863826790824533
+      },
+      {
+        "id": "foreign1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "FOREIGN_TRADE",
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "FOREIGN_TRADE",
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.41835366701707244,
+        "completion_seconds": 9.28224991587922
+      },
+      {
+        "id": "foreign2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "FOREIGN_TRADE"
+        ],
+        "predicted": [
+          "FOREIGN_TRADE"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.5012512498069555,
+        "completion_seconds": 9.783616457832977
+      },
+      {
+        "id": "industry1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "predicted": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4079499999061227,
+        "completion_seconds": 10.19175004097633
+      },
+      {
+        "id": "industry2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "predicted": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.364947458030656,
+        "completion_seconds": 10.556804249994457
+      },
+      {
+        "id": "holding1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "predicted": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4007224580273032,
+        "completion_seconds": 10.957804457983002
+      },
+      {
+        "id": "holding2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "predicted": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.43714012508280575,
+        "completion_seconds": 11.395015415968373
+      },
+      {
+        "id": "tax1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TAX_PROBLEM"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.594818542012945,
+        "completion_seconds": 13.989910999778658
+      },
+      {
+        "id": "tax2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TAX_PROBLEM"
+        ],
+        "predicted": [
+          "TAX_PROBLEM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.42412445810623467,
+        "completion_seconds": 14.414096040884033
+      },
+      {
+        "id": "court1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "COURT_CLAIM"
+        ],
+        "predicted": [
+          "COURT_CLAIM"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.5735293340403587,
+        "completion_seconds": 16.98772924998775
+      },
+      {
+        "id": "court2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "COURT_CLAIM"
+        ],
+        "predicted": [
+          "COURT_CLAIM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.490178583888337,
+        "completion_seconds": 17.478121374966577
+      },
+      {
+        "id": "enforce1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "ENFORCEMENT"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4483517080079764,
+        "completion_seconds": 17.926663499791175
+      },
+      {
+        "id": "enforce2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "ENFORCEMENT"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4093682498205453,
+        "completion_seconds": 18.336158374790102
+      },
+      {
+        "id": "capital1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [
+          "CAPITAL_SPLIT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4003412500023842,
+        "completion_seconds": 18.736609457992017
+      },
+      {
+        "id": "capital2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [
+          "CAPITAL_SPLIT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.40750737488269806,
+        "completion_seconds": 19.144243832910433
+      },
+      {
+        "id": "bankrupt1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BANKRUPTCY"
+        ],
+        "predicted": [
+          "BANKRUPTCY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.5463598337955773,
+        "completion_seconds": 19.690832374850288
+      },
+      {
+        "id": "bankrupt2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BANKRUPTCY"
+        ],
+        "predicted": [
+          "BANKRUPTCY"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.4908976249862462,
+        "completion_seconds": 22.18200545781292
+      },
+      {
+        "id": "liquid1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "LIQUIDATION"
+        ],
+        "predicted": [
+          "LIQUIDATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.36092387489043176,
+        "completion_seconds": 22.5433257909026
+      },
+      {
+        "id": "liquid2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "LIQUIDATION"
+        ],
+        "predicted": [
+          "LIQUIDATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.37521425005979836,
+        "completion_seconds": 22.918639124836773
+      },
+      {
+        "id": "staff1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "STAFF_REDUCTION"
+        ],
+        "predicted": [
+          "STAFF_REDUCTION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.36701195896603167,
+        "completion_seconds": 23.285886040888727
+      },
+      {
+        "id": "staff2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "STAFF_REDUCTION"
+        ],
+        "predicted": [
+          "STAFF_REDUCTION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.3977589581627399,
+        "completion_seconds": 23.68377566593699
+      },
+      {
+        "id": "termination1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONTRACT_TERMINATION"
+        ],
+        "predicted": [
+          "CONTRACT_TERMINATION"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.23618133389391,
+        "completion_seconds": 25.920194665901363
+      },
+      {
+        "id": "termination2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONTRACT_TERMINATION"
+        ],
+        "predicted": [
+          "CONTRACT_TERMINATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4085351249668747,
+        "completion_seconds": 26.32897716597654
+      },
+      {
+        "id": "negative1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.38201133301481605,
+        "completion_seconds": 26.7111177907791
+      },
+      {
+        "id": "negative2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.38451500004157424,
+        "completion_seconds": 27.09572137496434
+      },
+      {
+        "id": "negative3",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.3803355419076979,
+        "completion_seconds": 27.47613920783624
+      },
+      {
+        "id": "negative4",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.39173662499524653,
+        "completion_seconds": 27.86796774994582
+      },
+      {
+        "id": "negative5",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.37232733285054564,
+        "completion_seconds": 28.24038749979809
+      },
+      {
+        "id": "negative6",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.3621929169166833,
+        "completion_seconds": 28.602714624954388
+      },
+      {
+        "id": "negative7",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.3792129170615226,
+        "completion_seconds": 28.982057040790096
+      },
+      {
+        "id": "negative8",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4186957501806319,
+        "completion_seconds": 29.4009509999305
+      },
+      {
+        "id": "mixed",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING",
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.877379541983828,
+        "completion_seconds": 32.2784129998181
+      },
+      {
+        "id": "cnews-0",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_ultimatek_razvernet_private",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.7890178749803454,
+        "completion_seconds": 35.06767416582443
+      },
+      {
+        "id": "cnews-1",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_sitroniks_kt_i_rut_zaklyuchili",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.4195929169654846,
+        "completion_seconds": 37.48761741584167
+      },
+      {
+        "id": "cnews-2",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/top/2026-12-01_kitaj_ogranichivaet_eksport",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5248554169666022,
+        "completion_seconds": 38.0127130409237
+      },
+      {
+        "id": "rss-00",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_megafon_uluchshil_uchastok_1",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.42315270798280835,
+        "completion_seconds": 38.43600995792076
+      },
+      {
+        "id": "rss-01",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-04_gosudarstvo_vyshlo_iz_ambitsioznogo",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.4472787498962134,
+        "completion_seconds": 38.88339520781301
+      },
+      {
+        "id": "rss-02",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_oborot_ozon_v_period_rasprodazh",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5142273330129683,
+        "completion_seconds": 39.39773070788942
+      },
+      {
+        "id": "rss-03",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-04_naperekor_rabotodatelyu_sotrudnik",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5327554999385029,
+        "completion_seconds": 39.9306341658812
+      },
+      {
+        "id": "rss-04",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_ekosistema_ready_for_astra_popolnilas",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.4621961668599397,
+        "completion_seconds": 40.39298233296722
+      },
+      {
+        "id": "rss-05",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_kolichestvo_moshennicheskih_1",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.44897841615602374,
+        "completion_seconds": 40.84214291581884
+      },
+      {
+        "id": "rss-06",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-01_gigantskij_marketplejs_vvodit",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.4498777079861611,
+        "completion_seconds": 41.2921617499087
+      },
+      {
+        "id": "rss-07",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-11-25_microsoft_slomaet_bluetooth_v_windows",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.4526267920155078,
+        "completion_seconds": 41.74487595795654
+      },
+      {
+        "id": "rss-08",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/magnit_zapustil_prodazhu_otechestvennykh_bananov_v_moskovskom_magazine/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": "bad_schema",
+        "request_seconds": 5.897264834027737,
+        "completion_seconds": 47.6422412910033
+      },
+      {
+        "id": "rss-09",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/tseny_na_detskie_novogodnie_podarki_v_rossii_za_god_vyrosli_na_8_9/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5029891252052039,
+        "completion_seconds": 48.1459308329504
+      },
+      {
+        "id": "rss-10",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/reyting_runeta_nazval_luchshie_sayty_i_prilozheniya_2026_goda/",
+        "expected": [],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.4621537090279162,
+        "completion_seconds": 48.60822454094887
+      },
+      {
+        "id": "rss-12",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/apple_ispytyvaet_defitsit_komplektuyushchikh_dlya_remonta_iphone_duo/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.507079458096996,
+        "completion_seconds": 49.11556754098274
+      },
+      {
+        "id": "rss-13",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/x5_utverdila_vyplatu_dividendov_v_razmere_204_rubley_na_aktsiyu/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5369821249041706,
+        "completion_seconds": 49.652787582948804
+      },
+      {
+        "id": "rss-14",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/fashion_buzz_i_brandquad_vyyavili_nezanyatye_nishi_na_fashion_rynke/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5487377080135047,
+        "completion_seconds": 50.201641040854156
+      },
+      {
+        "id": "rss-15",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/dom_lenta_obedinila_kanaly_prodazh_v_novoy_tsifrovoy_platforme/",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 6.347273916937411,
+        "completion_seconds": 56.549179082969204
+      },
+      {
+        "id": "rss-16",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/markirovka-vytesnit-s-rynka-do-60-nekachestvennoy-kabelnoy-produktsii-i-snizit-r-4-dekabrya-2026-285329/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.49795825011096895,
+        "completion_seconds": 57.048148832982406
+      },
+      {
+        "id": "rss-18",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/infoline-x5-samokat-i-magnit-lidery-e-grocery-v-iii-kvartale-4-dekabrya-2026-285324/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.6291482499800622,
+        "completion_seconds": 57.677727499976754
+      },
+      {
+        "id": "rss-19",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/sunlight-pochti-polovina-rossiyan-prevyshaet-byudzhet-na-novogodnie-podarki-4-dekabrya-2026-285322/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.6819284169469029,
+        "completion_seconds": 58.36115129082464
+      },
+      {
+        "id": "rss-20",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/m-video-prodazhi-obogrevateley-na-marketpleyse-vyrosli-na-36-za-poslednie-dve-ne-4-dekabrya-2026-285315/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5699135831091553,
+        "completion_seconds": 58.93214929080568
+      },
+      {
+        "id": "rss-21",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/l-or-al-provodit-tochechnye-sokrashcheniya-v-trekh-amerikanskikh-brendakh-4-dekabrya-2026-285295/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.5350695000961423,
+        "completion_seconds": 59.46883583278395
+      },
+      {
+        "id": "rss-22",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/yandeks-tsvety-nazvali-tri-samykh-populyarnykh-napravleniya-dostavki-ko-dnyu-mat-3-dekabrya-2026-285284/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.49639237485826015,
+        "completion_seconds": 59.96555291581899
+      },
+      {
+        "id": "rss-23",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/odezhda-i-obuv-zanimayut-37-ploshchadey-klyuchevykh-tts-sankt-peterburga-3-dekabrya-2026-285268/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 0.48185937479138374,
+        "completion_seconds": 60.44792312500067
+      }
+    ]
+  },
+  "local-four": {
+    "mode": "local",
+    "workers": 4,
+    "wall_seconds": 59.55421125004068,
+    "documents_per_second": 1.1418168182011403,
+    "p50_seconds": 2.1794675413984805,
+    "p95_seconds": 9.213461707811803,
+    "fallbacks": 1,
+    "by_event": {
+      "BANKRUPTCY": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "BRANCH_OPENING": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "CAPITAL_SPLIT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "CONSTRUCTION_TENDER_WIN": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "CONTRACT_TERMINATION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "COURT_CLAIM": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "ENFORCEMENT": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      },
+      "FOREIGN_TRADE": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "HIRING_GROWTH": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.6666666666666666
+      },
+      "INDUSTRY_SUPPORT": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "LIQUIDATION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_CONTRACT": {
+        "tp": 5,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_HOLDING_COMPANY": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "NEW_SALES_CHANNEL": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "STAFF_REDUCTION": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "TAX_PROBLEM": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.5
+      },
+      "TENDER_WIN": {
+        "tp": 2,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.6666666666666666,
+        "recall": 1.0
+      }
+    },
+    "metrics_by_sample": {
+      "editorial": {
+        "BANKRUPTCY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "BRANCH_OPENING": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "COURT_CLAIM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "ENFORCEMENT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "FOREIGN_TRADE": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "HIRING_GROWTH": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "LIQUIDATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_CONTRACT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "STAFF_REDUCTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TAX_PROBLEM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        }
+      },
+      "editorial_holdout": {
+        "BANKRUPTCY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "BRANCH_OPENING": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 1,
+          "precision": null,
+          "recall": 0.0
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "COURT_CLAIM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "ENFORCEMENT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "FOREIGN_TRADE": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "HIRING_GROWTH": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "LIQUIDATION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_CONTRACT": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "STAFF_REDUCTION": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TAX_PROBLEM": {
+          "tp": 0,
+          "fp": 0,
+          "fn": 0,
+          "precision": null,
+          "recall": null
+        },
+        "TENDER_WIN": {
+          "tp": 0,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.0,
+          "recall": null
+        }
+      },
+      "scenario": {
+        "BANKRUPTCY": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "BRANCH_OPENING": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CAPITAL_SPLIT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CONSTRUCTION_TENDER_WIN": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "CONTRACT_TERMINATION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "COURT_CLAIM": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "ENFORCEMENT": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 0,
+          "precision": 0.6666666666666666,
+          "recall": 1.0
+        },
+        "FOREIGN_TRADE": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "HIRING_GROWTH": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.6666666666666666
+        },
+        "INDUSTRY_SUPPORT": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "LIQUIDATION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_CONTRACT": {
+          "tp": 3,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_HOLDING_COMPANY": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "NEW_SALES_CHANNEL": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "STAFF_REDUCTION": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "TAX_PROBLEM": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 1,
+          "precision": 1.0,
+          "recall": 0.5
+        },
+        "TENDER_WIN": {
+          "tp": 2,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0
+        }
+      }
+    },
+    "documents": [
+      {
+        "id": "branch1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.5124160831328481,
+        "completion_seconds": 0.5126001250464469
+      },
+      {
+        "id": "branch2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 0.934050542069599,
+        "completion_seconds": 0.9343579169362783
+      },
+      {
+        "id": "hiring1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.7550360409077257,
+        "completion_seconds": 1.7555287920404226
+      },
+      {
+        "id": "hiring2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "HIRING_GROWTH"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.3734684579540044,
+        "completion_seconds": 1.3742719171568751
+      },
+      {
+        "id": "contract1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6505192078184336,
+        "completion_seconds": 2.1632593339309096
+      },
+      {
+        "id": "contract2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.626906167017296,
+        "completion_seconds": 2.5614287920761853
+      },
+      {
+        "id": "tender1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TENDER_WIN"
+        ],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6262345828581601,
+        "completion_seconds": 3.000652125105262
+      },
+      {
+        "id": "tender2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TENDER_WIN"
+        ],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6716985409148037,
+        "completion_seconds": 3.4273075840901583
+      },
+      {
+        "id": "construction1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "predicted": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.657748624915257,
+        "completion_seconds": 3.821094125043601
+      },
+      {
+        "id": "construction2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "predicted": [
+          "CONSTRUCTION_TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6487072499003261,
+        "completion_seconds": 4.210226333932951
+      },
+      {
+        "id": "channel1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6540673749987036,
+        "completion_seconds": 4.654877458931878
+      },
+      {
+        "id": "channel2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6841313750483096,
+        "completion_seconds": 5.111584750004113
+      },
+      {
+        "id": "foreign1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "FOREIGN_TRADE",
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "FOREIGN_TRADE",
+          "NEW_CONTRACT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.7207622500136495,
+        "completion_seconds": 5.541968750068918
+      },
+      {
+        "id": "foreign2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "FOREIGN_TRADE"
+        ],
+        "predicted": [
+          "FOREIGN_TRADE"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.7807376249693334,
+        "completion_seconds": 5.991067459108308
+      },
+      {
+        "id": "industry1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "predicted": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.7607447910122573,
+        "completion_seconds": 6.41595400008373
+      },
+      {
+        "id": "industry2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "predicted": [
+          "INDUSTRY_SUPPORT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.737345582805574,
+        "completion_seconds": 6.849378542043269
+      },
+      {
+        "id": "holding1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "predicted": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.7600267920643091,
+        "completion_seconds": 7.302460375009105
+      },
+      {
+        "id": "holding2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "predicted": [
+          "NEW_HOLDING_COMPANY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.7470149579457939,
+        "completion_seconds": 7.738859417149797
+      },
+      {
+        "id": "tax1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TAX_PROBLEM"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.011073291068897,
+        "completion_seconds": 10.427401083987206
+      },
+      {
+        "id": "tax2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "TAX_PROBLEM"
+        ],
+        "predicted": [
+          "TAX_PROBLEM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.045503291999921,
+        "completion_seconds": 10.895277417032048
+      },
+      {
+        "id": "court1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "COURT_CLAIM"
+        ],
+        "predicted": [
+          "COURT_CLAIM"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 6.203015042003244,
+        "completion_seconds": 13.506141750141978
+      },
+      {
+        "id": "court2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "COURT_CLAIM"
+        ],
+        "predicted": [
+          "COURT_CLAIM"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 6.182758125010878,
+        "completion_seconds": 13.922082999954
+      },
+      {
+        "id": "enforce1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "ENFORCEMENT"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.8843955418560654,
+        "completion_seconds": 14.311960041988641
+      },
+      {
+        "id": "enforce2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "ENFORCEMENT"
+        ],
+        "predicted": [
+          "ENFORCEMENT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.8180119588505477,
+        "completion_seconds": 14.713397334096953
+      },
+      {
+        "id": "capital1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [
+          "CAPITAL_SPLIT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6113436250016093,
+        "completion_seconds": 15.118134000105783
+      },
+      {
+        "id": "capital2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [
+          "CAPITAL_SPLIT"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.5926680001430213,
+        "completion_seconds": 15.517863875022158
+      },
+      {
+        "id": "bankrupt1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BANKRUPTCY"
+        ],
+        "predicted": [
+          "BANKRUPTCY"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.5868434580042958,
+        "completion_seconds": 15.898906167130917
+      },
+      {
+        "id": "bankrupt2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BANKRUPTCY"
+        ],
+        "predicted": [
+          "BANKRUPTCY"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 3.5301615421194583,
+        "completion_seconds": 18.243708084104583
+      },
+      {
+        "id": "liquid1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "LIQUIDATION"
+        ],
+        "predicted": [
+          "LIQUIDATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.5322778751142323,
+        "completion_seconds": 18.650512709049508
+      },
+      {
+        "id": "liquid2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "LIQUIDATION"
+        ],
+        "predicted": [
+          "LIQUIDATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.5690199160017073,
+        "completion_seconds": 19.087024334119633
+      },
+      {
+        "id": "staff1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "STAFF_REDUCTION"
+        ],
+        "predicted": [
+          "STAFF_REDUCTION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.580007125157863,
+        "completion_seconds": 19.47903066710569
+      },
+      {
+        "id": "staff2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "STAFF_REDUCTION"
+        ],
+        "predicted": [
+          "STAFF_REDUCTION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.6185106670018286,
+        "completion_seconds": 19.862357959151268
+      },
+      {
+        "id": "termination1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONTRACT_TERMINATION"
+        ],
+        "predicted": [
+          "CONTRACT_TERMINATION"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 3.5924063748680055,
+        "completion_seconds": 22.243186542065814
+      },
+      {
+        "id": "termination2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "CONTRACT_TERMINATION"
+        ],
+        "predicted": [
+          "CONTRACT_TERMINATION"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.581126332981512,
+        "completion_seconds": 22.66840216703713
+      },
+      {
+        "id": "negative1",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 3.620315874926746,
+        "completion_seconds": 23.099494209047407
+      },
+      {
+        "id": "negative2",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 3.657474874984473,
+        "completion_seconds": 23.519988459069282
+      },
+      {
+        "id": "negative3",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 1.673325042007491,
+        "completion_seconds": 23.916624792153016
+      },
+      {
+        "id": "negative4",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 1.6562133750412613,
+        "completion_seconds": 24.324712292058393
+      },
+      {
+        "id": "negative5",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 1.6592325000092387,
+        "completion_seconds": 24.759076999966055
+      },
+      {
+        "id": "negative6",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 1.6572987500112504,
+        "completion_seconds": 25.177482000086457
+      },
+      {
+        "id": "negative7",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 1.657629291061312,
+        "completion_seconds": 25.574449334060773
+      },
+      {
+        "id": "negative8",
+        "sample": "scenario",
+        "url": "",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 1.68622662499547,
+        "completion_seconds": 26.011139792157337
+      },
+      {
+        "id": "mixed",
+        "sample": "scenario",
+        "url": "",
+        "expected": [
+          "BRANCH_OPENING",
+          "HIRING_GROWTH"
+        ],
+        "predicted": [
+          "BRANCH_OPENING"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.40857733390294,
+        "completion_seconds": 29.168050167150795
+      },
+      {
+        "id": "cnews-0",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_ultimatek_razvernet_private",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 7.162613749969751,
+        "completion_seconds": 32.34022245905362
+      },
+      {
+        "id": "cnews-1",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_sitroniks_kt_i_rut_zaklyuchili",
+        "expected": [
+          "NEW_CONTRACT"
+        ],
+        "predicted": [
+          "NEW_CONTRACT"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 9.522582791978493,
+        "completion_seconds": 35.09719804208726
+      },
+      {
+        "id": "cnews-2",
+        "sample": "editorial",
+        "url": "https://www.cnews.ru/news/top/2026-12-01_kitaj_ogranichivaet_eksport",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 9.649113749852404,
+        "completion_seconds": 35.660424917005
+      },
+      {
+        "id": "rss-00",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_megafon_uluchshil_uchastok_1",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 7.007680292008445,
+        "completion_seconds": 36.177346542011946
+      },
+      {
+        "id": "rss-01",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-04_gosudarstvo_vyshlo_iz_ambitsioznogo",
+        "expected": [
+          "CAPITAL_SPLIT"
+        ],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.343166875187308,
+        "completion_seconds": 36.68415545905009
+      },
+      {
+        "id": "rss-02",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_oborot_ozon_v_period_rasprodazh",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.2017276659607887,
+        "completion_seconds": 37.29964908398688
+      },
+      {
+        "id": "rss-03",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-04_naperekor_rabotodatelyu_sotrudnik",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.1572074168361723,
+        "completion_seconds": 37.81790312496014
+      },
+      {
+        "id": "rss-04",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_ekosistema_ready_for_astra_popolnilas",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.1034684581682086,
+        "completion_seconds": 38.28101787506603
+      },
+      {
+        "id": "rss-05",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/line/2026-12-04_kolichestvo_moshennicheskih_1",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.1168214580975473,
+        "completion_seconds": 38.8018491670955
+      },
+      {
+        "id": "rss-06",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-12-01_gigantskij_marketplejs_vvodit",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.0690152919851243,
+        "completion_seconds": 39.369233834091574
+      },
+      {
+        "id": "rss-07",
+        "sample": "editorial_holdout",
+        "url": "https://www.cnews.ru/news/top/2026-11-25_microsoft_slomaet_bluetooth_v_windows",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.034145083045587,
+        "completion_seconds": 39.85255395900458
+      },
+      {
+        "id": "rss-08",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/magnit_zapustil_prodazhu_otechestvennykh_bananov_v_moskovskom_magazine/",
+        "expected": [],
+        "predicted": [],
+        "parser": "rules",
+        "llm_error": "bad_schema",
+        "request_seconds": 9.213461707811803,
+        "completion_seconds": 47.494785875082016
+      },
+      {
+        "id": "rss-09",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/tseny_na_detskie_novogodnie_podarki_v_rossii_za_god_vyrosli_na_8_9/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.463595583103597,
+        "completion_seconds": 43.26600524992682
+      },
+      {
+        "id": "rss-10",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/reyting_runeta_nazval_luchshie_sayty_i_prilozheniya_2026_goda/",
+        "expected": [],
+        "predicted": [
+          "TENDER_WIN"
+        ],
+        "parser": "rules",
+        "llm_error": null,
+        "request_seconds": 4.364711625035852,
+        "completion_seconds": 43.7345630840864
+      },
+      {
+        "id": "rss-12",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/apple_ispytyvaet_defitsit_komplektuyushchikh_dlya_remonta_iphone_duo/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.35412995913066,
+        "completion_seconds": 44.2069980839733
+      },
+      {
+        "id": "rss-13",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/x5_utverdila_vyplatu_dividendov_v_razmere_204_rubley_na_aktsiyu/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.717096750158817,
+        "completion_seconds": 47.9863351250533
+      },
+      {
+        "id": "rss-14",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/fashion_buzz_i_brandquad_vyyavili_nezanyatye_nishi_na_fashion_rynke/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.7602487918920815,
+        "completion_seconds": 48.494962292024866
+      },
+      {
+        "id": "rss-15",
+        "sample": "editorial_holdout",
+        "url": "https://new-retail.ru/novosti/retail/dom_lenta_obedinila_kanaly_prodazh_v_novoy_tsifrovoy_platforme/",
+        "expected": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "predicted": [
+          "NEW_SALES_CHANNEL"
+        ],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 13.22788929194212,
+        "completion_seconds": 57.43526362511329
+      },
+      {
+        "id": "rss-16",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/markirovka-vytesnit-s-rynka-do-60-nekachestvennoy-kabelnoy-produktsii-i-snizit-r-4-dekabrya-2026-285329/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.770552582805976,
+        "completion_seconds": 52.265534500125796
+      },
+      {
+        "id": "rss-18",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/infoline-x5-samokat-i-magnit-lidery-e-grocery-v-iii-kvartale-4-dekabrya-2026-285324/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.842017167015001,
+        "completion_seconds": 52.8285779170692
+      },
+      {
+        "id": "rss-19",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/sunlight-pochti-polovina-rossiyan-prevyshaet-byudzhet-na-novogodnie-podarki-4-dekabrya-2026-285322/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 4.8305689580738544,
+        "completion_seconds": 53.325699750101194
+      },
+      {
+        "id": "rss-20",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/m-video-prodazhi-obogrevateley-na-marketpleyse-vyrosli-na-36-za-poslednie-dve-ne-4-dekabrya-2026-285315/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 5.747796167153865,
+        "completion_seconds": 58.01422566710971
+      },
+      {
+        "id": "rss-21",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/l-or-al-provodit-tochechnye-sokrashcheniya-v-trekh-amerikanskikh-brendakh-4-dekabrya-2026-285295/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 5.6656061669345945,
+        "completion_seconds": 58.49501808406785
+      },
+      {
+        "id": "rss-22",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/yandeks-tsvety-nazvali-tri-samykh-populyarnykh-napravleniya-dostavki-ko-dnyu-mat-3-dekabrya-2026-285284/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 5.698692417005077,
+        "completion_seconds": 59.025446166982874
+      },
+      {
+        "id": "rss-23",
+        "sample": "editorial_holdout",
+        "url": "https://www.retail.ru/news/odezhda-i-obuv-zanimayut-37-ploshchadey-klyuchevykh-tts-sankt-peterburga-3-dekabrya-2026-285268/",
+        "expected": [],
+        "predicted": [],
+        "parser": "local",
+        "llm_error": null,
+        "request_seconds": 2.1165995839983225,
+        "completion_seconds": 59.55324933398515
+      }
+    ]
+  }
+}

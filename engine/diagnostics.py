@@ -41,6 +41,7 @@ EVENT_REASONS = {
     "company_unknown": ("mapper", "Компания не определена", "Маппер не нашёл компанию события в реестре МСП или ЕГРЮЛ"),
     "company_ambiguous": ("mapper", "Неоднозначная компания или роль", "Несколько тёзок, разные стороны или несогласованные идентификаторы"),
     "inn_invalid": ("mapper", "ИНН некорректен", "ИНН из источника не проходит проверку контрольной суммы"),
+    "registry_missing": ("mapper", "Нет записи в локальном реестре", "ИНН известен, но в загруженной базе карточки нет"),
     "not_msp": ("mapper", "Компания вне МСП", "Компания найдена в ЕГРЮЛ, но не входит в реестр МСП"),
     "lookup_failed": ("mapper", "Сбой внешней проверки", "ЕГРЮЛ / реестр МСП не ответили — это не ответ «не МСП»"),
     "industry_no_okved": ("mapper", "Отрасль не определена", "Отраслевое событие без распознанного ОКВЭД"),
@@ -114,12 +115,13 @@ class Filters:
     stage: str | None = None  # parser | mapper | validator | rules | signal
     event_type: str | None = None
     risk_only: bool = False  # только события, распознанные как рисковые
+    sales_only: bool = False
 
     @classmethod
     def from_query(cls, q: dict) -> "Filters":
         get = lambda k: (q.get(k) or [None])[0] or None  # noqa: E731
         return cls(get("from"), get("to"), get("source"), get("stage"), get("event_type"),
-                   get("risk") in ("1", "true", "on"))
+                   get("risk") in ("1", "true", "on"), get("sales") in ("1", "true", "on"))
 
 
 class Diagnostics:
@@ -147,8 +149,9 @@ class Diagnostics:
             if f.event_type:
                 where.append("e.event_type = ?")
                 args.append(f.event_type)
-            if f.risk_only:
-                where.append(f"e.event_type IN ({risk_in})")
+            if f.risk_only or f.sales_only:
+                op = "IN" if f.risk_only else "NOT IN"
+                where.append(f"e.event_type {op} ({risk_in})")
                 args.extend(self.risk_types)
             where.append("COALESCE(e.reason_code,'') <> 'industry_group'")  # родитель отраслевого события
             sql = (f"SELECT e.id, e.raw_id, e.event_type, e.company_name, e.inn, e.status, e.parser, e.title, "
@@ -163,8 +166,9 @@ class Diagnostics:
         if f.event_type:
             where.append("EXISTS(SELECT 1 FROM company_events e WHERE e.raw_id=r.id AND e.event_type=?)")
             args.append(f.event_type)
-        if f.risk_only:
-            where.append(f"EXISTS(SELECT 1 FROM company_events e WHERE e.raw_id=r.id AND e.event_type IN ({risk_in}))")
+        if f.risk_only or f.sales_only:
+            op = "IN" if f.risk_only else "NOT IN"
+            where.append(f"EXISTS(SELECT 1 FROM company_events e WHERE e.raw_id=r.id AND e.event_type {op} ({risk_in}))")
             args.extend(self.risk_types)
         if f.stage and f.stage != "parser":
             where.append(f"EXISTS(SELECT 1 FROM company_events e WHERE e.raw_id=r.id AND ({EVENT_STAGE_SQL}) = ?)")

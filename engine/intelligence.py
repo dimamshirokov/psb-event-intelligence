@@ -1,11 +1,14 @@
 """Доказательства и продуктовые гипотезы по подтверждённому ИНН."""
 
 import json
+import logging
 import time
 
 from .config import settings
 from .models import short_hash
 from .textutil import norm_company
+
+log = logging.getLogger("engine.intelligence")
 
 FOCUS = {
     "funding": "Какие расходы и сроки оплаты уже известны?",
@@ -64,6 +67,7 @@ def recommendations(store, inn=None, limit=100, *, kind=None):
                 focus_events=json.loads(note[0]["event_ids"]),
             )
         row["question"] = FOCUS[row["focus"]]
+        row["action"] = max(facts,key=lambda fact: fact["score"] or 0)["explanation"] if facts else row["question"]
         row["hypothesis"] = (
             "Требуется проверка риска"
             if row["kind"] == "risk"
@@ -130,8 +134,13 @@ def explain(ctx, inn):
                 },
                 ignore=False,
             )
-        except Exception:
+        except Exception as exc:
+            reason = getattr(exc, "code", None) or type(exc).__name__
+            if isinstance(exc, ValueError) and exc.args in (("focus",), ("event_ids",)):
+                reason = "invalid_" + exc.args[0]
             ctx.count("recommendation_fallback")
+            ctx.count("recommendation_fallback_" + reason)
+            log.info("Интерпретация %s через %s: %s, использованы правила", rec["id"], provider, reason)
             ok = False
     return ok
 
@@ -186,8 +195,8 @@ def dossier(store, inn):
     # ИНН и полное название — поисковые ключи; совпадение в архиве ещё не подтверждает связь события.
     name = norm_company(company["name"] or "")
     mentions = store.rows(
-        "SELECT id,title,url,published_at FROM raw_news WHERE instr(title||' '||text,?)>0"
-        " OR (length(?)>=4 AND instr(normalize_name(title||' '||text),?)>0)"
+        "SELECT id,title,url,published_at FROM raw_news WHERE source_type IN ('news','manual','company_press') "
+        "AND (instr(title||' '||text,?)>0 OR (length(?)>=4 AND instr(normalize_name(title||' '||text),?)>0))"
         " ORDER BY published_at DESC LIMIT 100",
         (inn, name, name),
     )
@@ -204,4 +213,9 @@ def dossier(store, inn):
         "hypotheses": hypotheses,
         "publications_to_check": mentions,
         "recommendations": recommendations(store, inn),
+        "official_checks": [
+            {"name": "Картотека арбитражных дел", "url": "https://kad.arbitr.ru/Kad", "lookup": inn},
+            {"name": "Банк исполнительных производств ФССП", "url": "https://fssp.gov.ru/iss/ip/",
+             "lookup": company["name"]},
+        ],
     }

@@ -1,6 +1,7 @@
 """Параллельное чтение источников, атомарное сохранение документов и их курсора."""
 import logging
 import time
+from uuid import uuid4
 
 from ..parallel import prepare
 from . import Context
@@ -24,8 +25,20 @@ class FetchStore:
         return self.states[source] if source in self.states else self.store.get_state(source)
 
 
-def run(ctx: Context, limit=None, sources=None, scheduled=False):
+def _record_collection(store, collection_id, started, source, result):
+    previous = store.get_state("collection:last")
+    if previous.get("started", 0) > started:
+        return
+    details = previous.get("sources", {}) if previous.get("id") == collection_id else {}
+    store.set_state("collection:last", {
+        "id": collection_id, "started": started, "sources": {**details, source: result},
+    })
+
+
+def run(ctx: Context, limit=None, sources=None, scheduled=False, collection_id=None, started=None):
     now = time.time()
+    collection_id = collection_id or uuid4().hex
+    started = now if started is None else started
     sources = list(ctx.sources if sources is None else sources)
     if scheduled:
         sources = [s for s in sources if ctx.store.get_state("poll:" + s.name).get("next_at", 0) <= now]
@@ -50,16 +63,19 @@ def run(ctx: Context, limit=None, sources=None, scheduled=False):
         if isinstance(result, Exception):
             failures = ctx.store.get_state(key).get("failures", 0) + 1
             delay = min(ctx.settings["scheduler"]["retry_max_seconds"], 30 * 2 ** min(failures - 1, 10))
-            ctx.store.set_state(key, {"next_at": time.time() + delay, "failures": failures, "error": type(result).__name__})
+            with ctx.store.transaction():
+                ctx.store.set_state(key, {"next_at": time.time() + delay, "failures": failures, "error": type(result).__name__})
+                _record_collection(ctx.store, collection_id, started, src.name, {"error": type(result).__name__})
             ctx.count("source_errors_" + src.name)
             log.warning("Источник %s: %s", src.name, type(result).__name__)
             continue
         docs, states = result
         with ctx.store.transaction():
-            added = sum(ctx.store.add_raw(d) for d in docs)
+            added = sum(ctx.store.add_raw(d, collection_id=collection_id) for d in docs)
             for name, state in states.items():
                 ctx.store.set_state(name, state)
             ctx.store.set_state(key, {"next_at": time.time() + getattr(src, "interval", 0), "documents": len(docs)})
+            _record_collection(ctx.store, collection_id, started, src.name, {"received": len(docs), "new": added})
         total += added
         ctx.count("raw_fetched", len(docs))
         ctx.count("raw_duplicates", len(docs) - added)

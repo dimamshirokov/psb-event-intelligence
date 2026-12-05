@@ -465,14 +465,15 @@ class ArchitectureTest(unittest.TestCase):
         </div>
         <div data-clickopen="https://elsewhere.test/bill/123-9"></div>
         """
-        self.ctx.sources = [LegislationSource(http=Mock(return_value=page.encode()))]
+        self.ctx.sources = [LegislationSource(http=Mock(return_value=page.encode()),
+                                              clock=lambda: date(2026, 12, 5))]
         self.assertEqual(self.scheduler.run_cycle()["collector"], 1)
         self.assertEqual(self.scheduler.run_cycle()["collector"], 0)
         row = self.store.rows(
             "SELECT url,text,published_at,meta,outcome_code FROM raw_news"
         )[0]
         self.assertEqual(row["url"], "https://sozd.duma.gov.ru/bill/123-9")
-        self.assertEqual(row["published_at"], "2026-12-05")
+        self.assertEqual(row["published_at"], "2026-12-05T13:38:00")
         self.assertEqual(row["outcome_code"], "legislative_context")
         self.assertTrue(json.loads(row["meta"])["business_relevant"])
         self.assertFalse(recommendations(self.store))

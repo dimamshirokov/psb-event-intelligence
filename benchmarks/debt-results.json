@@ -1,0 +1,82 @@
+{
+  "initial_run": {
+    "seconds": {
+      "collector": 72.47,
+      "parser": 368.44,
+      "mapper": 504.60654400032945,
+      "validator": 340.6188130839728,
+      "rules": 305.34486308298074,
+      "ranker": 118.97075808397494
+    },
+    "processed": {
+      "collector": 639892,
+      "parser": 639892,
+      "mapper": 639892,
+      "validator": 639666,
+      "rules": 639650,
+      "ranker": 639650
+    },
+    "complete": [
+      "collector",
+      "mapper",
+      "parser",
+      "ranker",
+      "rules",
+      "validator"
+    ],
+    "archive": {
+      "version": "data-20261125-structure-20181201.zip:81260718:1796421716727417431",
+      "member": 1049,
+      "members_total": 1049,
+      "url": "https://www.nalog.gov.ru/opendata/7707329152-debtam/"
+    },
+    "risk_funnel": {
+      "extracted": 639892,
+      "mapped": 639666,
+      "validated": 639650,
+      "active_triggers": 639650
+    },
+    "msp_count": 6895102,
+    "events": [
+      {
+        "status": "not_found",
+        "reason_code": "company_ambiguous",
+        "n": 226
+      },
+      {
+        "status": "validated",
+        "reason_code": "triggered",
+        "n": 639650
+      },
+      {
+        "status": "validated",
+        "reason_code": "uncertain",
+        "n": 16
+      }
+    ],
+    "active_companies": 639650
+  },
+  "archive_sha256": "82e01eb98700fcc79b20489be686b68c140a97dbe496b929369d0fe1e3858a1c",
+  "archive_rows": 944207,
+  "corrected_after_review": 16,
+  "correction_seconds": {
+    "validator": 0.021,
+    "rules": 0.012,
+    "ranker": 5.192
+  },
+  "final_event_counts": [
+    {
+      "reason_code": "company_ambiguous",
+      "n": 226
+    },
+    {
+      "reason_code": "triggered",
+      "n": 639666
+    }
+  ],
+  "final_risks": {
+    "cnt": 639666,
+    "ranked": 639666,
+    "companies": 639666
+  }
+}

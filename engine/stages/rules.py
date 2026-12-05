@@ -1,24 +1,30 @@
 """5. Правила: company_events(validated, is_valid) → triggers по config/rules.yaml.
 
 Основное соответствие — `тип события: [триггер1, триггер2, ...]`. Дополнительно в YAML:
-risk (какие триггеры — риск-сигналы), blocking (ликвидация и свежий риск блокируют продуктовые
+risk (какие триггеры — риск-сигналы), blocking (статус ликвидации блокирует продуктовые
 предложения) и details (условия when по ОКВЭД, сумме, категории МСП и пояснение why).
 """
 from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 
 import yaml
 
 from ..models import now_iso, short_hash
-from ..textutil import fmt_rub
+from ..textutil import fmt_rub, norm
 from . import ROOT, Context
 
 log = logging.getLogger("engine.rules")
 RULES_FILE = ROOT / "config" / "rules.yaml"
+_EQUIPMENT_FINANCING = re.compile(
+    r"(?:привлек|получил|предоставил|одобрил)\w*[^.!?]{0,105}лизинг"
+    r"|лизинговое финансировани\w*[^.!?]{0,105}позволил"
+    r"|за счет[^.!?]{0,90}по программ\w* льготного лизинга"
+)
 
 
 class Rules:
@@ -29,7 +35,6 @@ class Rules:
         self.risk = set(cfg.get("risk") or [])
         b = cfg.get("blocking") or {}
         self.block_liquidating = b.get("liquidating_blocks_products", True)
-        self.block_days = b.get("risk_blocks_products_days", 0)
         self.details: dict[str, dict] = cfg.get("details") or {}
 
     @staticmethod
@@ -38,6 +43,10 @@ class Rules:
         okved = c.get("okved") or ""
         if "okved_prefix" in when and not okved.startswith(tuple(when["okved_prefix"])):
             return f"okved_prefix: {', '.join(when['okved_prefix'])}; у компании {okved or 'нет ОКВЭД'}"
+        if "equipment_financed" in when:
+            financed = bool(_EQUIPMENT_FINANCING.search(norm(ev.get("quote") or "")))
+            if financed != when["equipment_financed"]:
+                return "equipment_financed: в цитате уже указано финансирование" if financed else "equipment_financed: подтверждения финансирования нет"
         if "min_amount" in when and (ev["amount"] or 0) < when["min_amount"]:
             return f"min_amount: {fmt_rub(when['min_amount'])}; сумма события {fmt_rub(ev['amount']) or 'не указана'}"
         if "msp_category" in when and c.get("msp_category") not in when["msp_category"]:
@@ -58,28 +67,15 @@ class Rules:
         return cls.failed_condition(when, ev, c) is None
 
 
-def _blocker(ctx: Context, rules: Rules, ev: dict, c: dict) -> str | None:
+def _blocker(rules: Rules, c: dict) -> str | None:
     if rules.block_liquidating and c.get("status") in {"liquidating","liquidated"}:
         return "компания в стадии ликвидации"
-    if rules.block_days:
-        risk_types = [t for t, s in ctx.catalog.specs.items() if s.polarity == "risk"]
-        marks = ",".join("?" * len(risk_types))
-        for r in ctx.store.rows(f"SELECT event_type, event_date FROM company_events WHERE inn=? AND is_valid=1"
-                                f" AND status='validated' AND event_type IN ({marks}) AND id<>?",
-                                (ev["inn"], *risk_types, ev["id"])):
-            try:
-                days = (datetime.fromisoformat((ev["event_date"] or now_iso())[:10])
-                        - datetime.fromisoformat(r["event_date"][:10])).days
-            except (TypeError, ValueError):
-                continue
-            if 0 <= days <= rules.block_days:
-                return f"действующий риск-сигнал «{ctx.catalog.label(r['event_type'])}» от {r['event_date'][:10]}"
     return None
 
 
-def apply(ctx: Context, rules: Rules, ev: dict) -> tuple[list[dict], str | None, str, dict]:
+def apply(ctx: Context, rules: Rules, ev: dict, company: dict | None = None) -> tuple[list[dict], str | None, str, dict]:
     """(триггеры, пояснение, код, детали). Код: triggered | rule_no_match | offers_blocked."""
-    c = ctx.store.company(ev["inn"]) or {}
+    c = company if company is not None else (ctx.store.company(ev["inn"]) or {})
     fmt = {"label": ctx.catalog.label(ev["event_type"]), "amount": f" на {fmt_rub(ev['amount'])}" if ev["amount"] else "",
            "okved": c.get("okved") or "—", "region": c.get("region") or "—", "source": ev["source"]}
     out, blocked, blocker, unmet = [], [], None, []
@@ -92,7 +88,7 @@ def apply(ctx: Context, rules: Rules, ev: dict) -> tuple[list[dict], str | None,
             continue
         kind = "risk" if name in rules.risk else "product"
         if kind == "product":
-            blocker = blocker or _blocker(ctx, rules, ev, c)
+            blocker = blocker or _blocker(rules, c)
             if blocker:
                 blocked.append({"rule": det.get("id") or name, "trigger": name})
                 continue
@@ -103,10 +99,15 @@ def apply(ctx: Context, rules: Rules, ev: dict) -> tuple[list[dict], str | None,
             "rule_id": det.get("id") or f"{ev['event_type']}→{name}", "rule_source": rules.source,
         })
     if out:
-        risk_types = [k for k, spec in ctx.catalog.specs.items() if spec.polarity == "risk"]
-        note = "Проверить риски перед предложением" if ctx.store.rows(
-            "SELECT 1 FROM company_events WHERE inn=? AND is_valid=1 AND event_type IN ("
-            + ",".join("?" for _ in risk_types) + ") LIMIT 1", (ev["inn"], *risk_types)) else None
+        note = None
+        if any(t["kind"] == "product" for t in out):
+            risk_types = [k for k, spec in ctx.catalog.specs.items() if spec.polarity == "risk"]
+            has_risk = ctx.store.rows(
+                "SELECT 1 FROM company_events WHERE inn=? AND is_valid=1 AND event_type IN ("
+                + ",".join("?" for _ in risk_types) + ") LIMIT 1", (ev["inn"], *risk_types),
+            )
+            if has_risk:
+                note = "Проверить риски перед предложением"
         return out, note, "triggered", {"unmet": unmet} if unmet else {}
     if blocked:
         names = ", ".join(f"{b['rule']} «{b['trigger']}»" for b in blocked)
@@ -129,15 +130,16 @@ def run(ctx: Context, limit: int = 500) -> int:
                          "AND inn IN (SELECT c.inn FROM company_review_queue q JOIN companies c ON q.inn=c.inn "
                          f"WHERE {condition})")
             ctx.store._x("DELETE FROM company_review_queue")
-    rows = ctx.store.rows("SELECT * FROM company_events WHERE status='validated' AND is_valid=1 AND inn IS NOT NULL"
+    rows = ctx.store.rows("SELECT * FROM company_events INDEXED BY ix_ce_rules_wait WHERE status='validated' AND is_valid=1 AND inn IS NOT NULL"
                           " AND ruled_at IS NULL ORDER BY created_at, rowid LIMIT ?", (limit,))
     for ev in rows:
         try:
             with ctx.store.transaction():
-                company = ctx.store.company(ev["inn"])
-                ctx.store.update("company_events",ev["id"],enrichment={k:company.get(k) for k in
-                                 ("name","ogrn","region","okved","msp_category","employees","status","checked_at")})
-                triggers, note, code, detail = apply(ctx, rules, ev)
+                company = ctx.store.company(ev["inn"]) or {}
+                enrichment = {k:company.get(k) for k in (
+                    "name","ogrn","region","okved","msp_category","employees","status","checked_at",
+                )}
+                triggers, note, code, detail = apply(ctx, rules, ev, company)
                 for t in triggers:
                     ctx.store.insert("triggers", t)
                 if ev["source"] == "fns_debt":
@@ -146,6 +148,7 @@ def run(ctx: Context, limit: int = 500) -> int:
                                  " AND source='fns_debt' AND event_date < (SELECT MAX(event_date) FROM company_events"
                                  " WHERE inn=? AND source='fns_debt' AND is_valid=1))", (ev["inn"],)*3)
                 ctx.store.update("company_events", ev["id"], ruled_at=now_iso(), rules_note=note, reason_code=code,
+                                 enrichment=enrichment,
                                  reason_detail={**json.loads(ev["reason_detail"] or "{}"), **detail})
             ctx.count("triggers", len(triggers))  # запись в поток уходит после ранжировщика (с rank)
             if ctx.on_event:

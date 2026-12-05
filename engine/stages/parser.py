@@ -16,11 +16,12 @@ import logging
 import re
 from datetime import date
 
-from ..extract import Extractor, source_text
+from ..extract import Extractor, coordinated_subjects, source_text
 from ..resolve import _DEFENDANT_QUOTE_RE
 from ..parallel import prepare
 from ..models import Document, Event, short_hash
-from ..textutil import find_inns, find_org_names, find_quoted, norm
+from ..sources.press import PRESS_FEEDS
+from ..textutil import find_inns, find_org_names, find_quoted, norm, norm_company
 from . import Context
 
 log = logging.getLogger("engine.parser")
@@ -32,6 +33,65 @@ _LOCATION_RE = re.compile(
     r"\b(?:в|во|на)\s+((?:[А-ЯЁ][а-яё-]+(?:ской|цкой|ском|ском)\s+(?:области|крае|округе|республике))"
     r"|Республике\s+[А-ЯЁ][а-яё]+|Москве|Санкт-Петербурге|Подмосковье)"
 )
+
+
+_NEW_PROGRAM_RE = re.compile(
+    r"(?:начал|начат|откры|объяв|продл|возобнов)\w* (?:\w+ ){0,3}при[её]м заявок"
+    r"|(?:запус|утвер|продл|объяв)\w* (?:\w+ ){0,3}программ"
+    r"|(?:запус|утвер|продл)\w* (?:\w+ ){0,2}(?:льготн\w* кредитован|субсиди)"
+    r"|при[её]м заявок (?:начал|откры|продл)"
+)
+
+
+_SIGNED_CONTRACT_RE = re.compile(
+    r"(?:заключ|подпис)\w* (?:\w+ ){0,3}(?:контракт|договор|соглашени)"
+    r"|стал\w* (?:официальн\w+ )?(?:поставщиком|партнером)"
+)
+
+
+_RESEARCH_COMPANY_RE = re.compile(
+    r"(?:научно[- ]производственное предприятие|НПП)\s*[«\"“]([^»\"”]+)[»\"”]",
+    re.IGNORECASE,
+)
+_PERSONAL_INSOLVENCY_RE = re.compile(
+    r"[Лл]ичн[а-яё]* банкротств|банкротств[а-яё]* физическ[а-яё]* лиц|"
+    r"банкротств[а-яё]* [А-ЯЁ][а-яё]+(?:ов[ау]|ев[ау]|ин[ау]|ск[а-яё]+)\b"
+)
+
+
+def supported_claim(title, event_type, quote):
+    if event_type == "INDUSTRY_SUPPORT":
+        return bool(_NEW_PROGRAM_RE.search(norm(title + " " + quote)))
+    if event_type in {"TENDER_WIN", "CONSTRUCTION_TENDER_WIN"}:
+        return bool(re.search(r"тендер|аукцион|закупк|госконтракт|подряд|конкурс\w* на (?:поставк|выполнен)", norm(quote)))
+    if event_type == "BANKRUPTCY":
+        return not _PERSONAL_INSOLVENCY_RE.search(quote)
+    if event_type in {"COURT_CLAIM", "ENFORCEMENT"}:
+        return len(_FORM_NAME_RE.findall(quote)) <= 1 or len(_DEFENDANT_QUOTE_RE.findall(quote)) == 1
+    return True
+
+
+def development_evidence(event_type, quote, name=None):
+    """В релизах отделяем действие конкретной компании от поступков фонда и его клиентов."""
+    if event_type == "INDUSTRY_SUPPORT":
+        return True, None
+    if event_type == "NEW_CONTRACT" and not _SIGNED_CONTRACT_RE.search(norm(quote)):
+        return False, None
+    named = find_org_names(quote)
+    lead = _LEAD_QUOTE_RE.match(quote)
+    if lead:
+        named.insert(0, lead[1])
+    named = {norm_company(candidate): candidate for candidate in named}
+    if name and norm_company(name) in {norm_company(actor) for actor in coordinated_subjects(quote)}:
+        return True, named[norm_company(name)]
+    if len(named) == 1:
+        key, actor = next(iter(named.items()))
+        qualified = _RESEARCH_COMPANY_RE.search(quote)
+        if qualified and norm_company(qualified[1]) == key:
+            actor = qualified[0]
+        if not name or norm_company(name) in {key, norm_company(actor)}:
+            return True, actor
+    return False, None
 
 
 def _company_type(name: str, text: str) -> str | None:
@@ -56,9 +116,9 @@ def rule_candidates(ev: Event, text: str, polarity: str) -> list[tuple[str, str]
         add(d, "object")
     if not defendants:
         lead = _LEAD_QUOTE_RE.match(ev.title or "")
-        if lead:
+        if lead and (polarity == "risk" or norm(lead[1]) in norm(text)):
             add(lead.group(1), "subject")
-        for n in find_org_names(text) + find_quoted(text):
+        for n in find_org_names(text) + (find_quoted(text) if polarity == "risk" else []):
             add(n, "subject")
     return out
 
@@ -68,13 +128,18 @@ def _location(text: str) -> str | None:
     return m.group(1) if m else None
 
 
-def assertion(text, hedged=False, negated=False):
+def assertion(text, hedged=False, negated=False, event_type=None):
     if negated:
         return "cancelled"
     for kind, pattern in (("rumor", r"по слухам|по данным источник|якобы|неподтвержден"),
                           ("forecast", r"прогноз|ожидается"), ("plan", r"планиру|намерен|анонсир")):
         if re.search(pattern, norm(text)):
             return kind
+    if event_type in {"BRANCH_OPENING", "CAPITAL_INVESTMENT", "EQUIPMENT_PURCHASE", "FLEET_EXPANSION"} and re.search(
+        r"\b(?:расширит|запустит|откроет|наладит|построит)(?:ся)?\b|\bзапустят\b|для запуска нового (?:цеха|производства)",
+        norm(text),
+    ):
+        return "plan"
     return "assumption" if hedged else "fact"
 
 
@@ -91,7 +156,7 @@ def _row(raw: dict, ev: Event, parser: str, idx: int, **extra) -> dict:
         "okved_targets": ev.okved_targets or None, "quote": ev.quote, "confidence": None, "parser": parser,
         "negated": ev.negated, "hedged": ev.hedged, "source": raw["source"], "source_type": raw["source_type"],
         "url": raw["url"], "title": raw["title"], "status": "pending", "mapping_status":"pending",
-        "validation_status":"pending", "assertion": assertion(ev.title + " " + ev.quote, ev.hedged, ev.negated),
+        "validation_status":"pending", "assertion": assertion(ev.title + " " + ev.quote, ev.hedged, ev.negated, ev.type),
     }
     row.update(extra)
     return row
@@ -111,14 +176,25 @@ def parse_rules(ctx: Context, raw: dict, extractor: Extractor) -> list[dict]:
     for i, ev in enumerate(extractor.extract(doc)):
         if doc.meta.get("event_type"):  # структурный источник: компания и ИНН из meta
             rows.append(_row(raw, ev, "structured", i, company_name=ev.company_name,
+                             assertion=assertion("", ev.hedged, ev.negated),
                              company_type=_company_type(ev.company_name or "", text), role=doc.meta.get("role", "subject"),
                              location=None, attributes=doc.meta.get("attributes", {}),
                              origin_key=doc.meta.get("origin_url")))
             continue
-        cands = rule_candidates(ev, text, ctx.catalog.polarity(ev.type))
+        if not supported_claim(doc.title, ev.type, ev.quote):
+            continue
+        polarity = ctx.catalog.polarity(ev.type)
+        context = ev.quote if polarity == "sales" else text
+        cands = rule_candidates(ev, context, polarity)
         name, role = cands[0] if cands else (None, "subject")
-        inns = find_inns(text)
+        if doc.source in PRESS_FEEDS:
+            supported, name = development_evidence(ev.type, ev.quote, name if ev.company_name else None)
+            if not supported:
+                continue
+        inns = find_inns(ev.quote)
+        participants = list(dict.fromkeys(find_org_names(text) + ([name] if name else [])))
         rows.append(_row(raw, ev, "rules", i, company_name=name, role=role,
+                         attributes={"participants": participants, "actor_grounded": bool(name and norm_company(name) in norm_company(ev.quote))},
                          company_type=_company_type(name or "", text), location=_location(text),
                          inn=ev.inn or (inns[0] if len(set(inns)) == 1 and not name else None),
                          ref=doc.meta.get("ref") or reference(text), origin_key=doc.meta.get("origin_url"),
@@ -152,10 +228,10 @@ def grounded_event_date(value, evidence, published_at):
 def parse_llm(ctx: Context, raw: dict) -> list[dict]:
     doc = _doc(raw)
     provider = getattr(ctx.llm, "provider", "llm")
-    key = f"llm:v2:{provider}:{ctx.llm.model}:{raw['id']}"
+    key = f"llm:v3:{provider}:{ctx.llm.model}:{raw['id']}"
     found = ctx.store.cache_get(key, ttl=30 * 86_400)
     if found is None:
-        catalog = {t: s.label for t, s in ctx.catalog.specs.items() if s.patterns or t == "TENDER_WIN"}
+        catalog = {t: s.label for t, s in ctx.catalog.specs.items() if s.patterns}
         found = ctx.llm.extract(doc.title, doc.text, catalog)
         ctx.store.cache_put(key, found)
     full = norm(source_text(doc.title, doc.text))
@@ -170,16 +246,30 @@ def parse_llm(ctx: Context, raw: dict) -> list[dict]:
         status = status if status in {"fact","plan","forecast","assumption","rumor","cancelled"} else None
         spec = ctx.catalog.specs.get(e["event_type"])
         etype = e["event_type"]
-        if spec and spec.refine and spec.refine[0].search(full):
+        if spec and spec.refine and spec.refine[0].search(norm(e["quote"])):
             etype = spec.refine[1]
+        if not supported_claim(doc.title, etype, e["quote"]):
+            continue
+        if etype == "CAPITAL_INVESTMENT" and not any(
+            pattern.search(norm(e["quote"])) for pattern in ctx.catalog.specs[etype].patterns
+        ):
+            continue  # модернизация для заказчика сама по себе не доказывает инвестиции исполнителя
+        name = e["company_name"]
+        if doc.source in PRESS_FEEDS:
+            supported, actor = development_evidence(etype, e["quote"], name)
+            if not supported:
+                continue
+            name = actor or name
+        attrs["participants"] = list(dict.fromkeys(find_org_names(source_text(doc.title, doc.text)) + [name]))
+        attrs["actor_grounded"] = norm_company(name) in norm_company(e["quote"])
         ev = Event(type=etype, doc_id=raw["id"], source=raw["source"], source_type=raw["source_type"],
                    title=doc.title, description=doc.text[:600], date=grounded_event_date(e["event_date"], doc.title + " " + e["quote"], doc.published_at),
-                   url=doc.url, inn=supplied, company_name=e["company_name"], amount=e["amount"],
+                   url=doc.url, inn=supplied, company_name=name, amount=e["amount"],
                    negated=e["negated"], hedged=e["hedged"], quote=e["quote"])
         rows.append(_row(raw, ev, provider, i, company_type=e["company_type"], role=e["role"],
                          location=e["location"], extraction_confidence=e["confidence"], confidence=e["confidence"],
                          attributes=attrs, ref=reference(e["quote"]), origin_key=doc.meta.get("origin_url")))
-        detected = assertion(doc.title + " " + e["quote"], e["hedged"], e["negated"])
+        detected = assertion(e["quote"], e["hedged"], e["negated"], etype)
         rows[-1]["assertion"] = detected if detected != "fact" else (status or "fact")
     return rows
 
@@ -210,8 +300,24 @@ def parse_one(ctx: Context, raw: dict, extractor: Extractor) -> tuple[list[dict]
     provider = getattr(ctx.llm, "provider", "llm")
     try:
         rows = parse_llm(ctx, raw)
+        rule_rows = parse_rules(ctx, raw, extractor) if rows or ctx.settings["llm"].get("local_empty_rules", True) else []
+        # Для совпадающего события оставляем результат модели, для пропущенных тип/компания — правила.
+        keys = {(item["event_type"], norm_company(item["company_name"] or ""), item.get("ref")) for item in rows}
+        extra = [item for item in rule_rows
+                 if (item["event_type"], norm_company(item["company_name"] or ""), item.get("ref")) not in keys
+                 and not any(existing["event_type"] == item["event_type"] and
+                             norm(existing["quote"]).strip(" .") == norm(item["quote"]).strip(" .") and
+                             norm_company(existing["company_name"] or "") == norm_company(item["company_name"] or "")
+                             for existing in rows)]
+        if extra:
+            ctx.count("rules_added_events", len(extra))
+            if not rows:
+                return extra, {"parser_used": "rules", "outcome_code": "events",
+                               "note": "После ответа модели события выделили правила"}
+            return rows + extra, {"parser_used": provider, "outcome_code": "events",
+                                  "note": f"Модель выделила {len(rows)}, правила добавили {len(extra)} событий"}
         return rows, {"parser_used": provider, "outcome_code": "events" if rows else "no_events",
-                      "note": None if rows else f"Модель {provider} не нашла событий"}
+                      "note": None if rows else f"Модель {provider} и резервные правила не нашли событий"}
     except Exception as exc:  # тайм-аут, недоступность, 401/429, некорректный JSON → правила
         code = getattr(exc, "code", None) or "unavailable"
         ctx.count("llm_fallback")
@@ -234,7 +340,9 @@ def run(ctx: Context, limit: int = 500) -> int:
         finally:
             ctx.store.close_reader()
 
-    for raw, result in zip(raws, prepare(raws, read, ctx.settings["pipeline"]["workers"])):
+    provider = getattr(ctx.llm, "provider", None)
+    workers = ctx.settings["llm"].get("local_workers", 1) if provider == "local" else ctx.settings["pipeline"]["workers"]
+    for raw, result in zip(raws, prepare(raws, read, workers)):
         try:
             if isinstance(result, Exception):
                 raise result

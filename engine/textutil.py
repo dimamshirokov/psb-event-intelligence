@@ -19,6 +19,7 @@ _ORG_CUE = (
     r"[Оо]ператор\w*|[Кк]онцерн\w*|[Кк]орпораци\w*|[Пп]оставщик\w*|[Пп]одрядчик\w*|[Пп]ерев[оа]зчик\w*|"
     r"[Ии]нтегратор\w*|[Дд]истрибьютор\w*|[Сс]тартап\w*|[Пп]роизводств\w*|[Фф]абрик\w*|[Кк]омбинат\w*"
 )
+_ENTREPRENEUR_RE = re.compile(r"\bИП\s+([А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+ [А-ЯЁ][а-яё-]+)")
 _ORG_NAME_RE = re.compile(rf"(?<![А-Яа-яЁё])(?:{_ORG_CUE})\s+[«\"“„]([^»\"”“]{{2,80}})[»\"”“]")
 _AMOUNT_RE = re.compile(
     r"(\d[\d\s ]*(?:[.,]\d+)?)\s*(трлн|млрд|млн|тыс)\.?\s*(?:руб|₽|рублей)", re.IGNORECASE
@@ -65,7 +66,7 @@ def find_quoted(text: str) -> list[str]:
 def find_org_names(text: str) -> list[str]:
     """Названия, которые точно относятся к организации: «ООО „Х“», «компания „Х“», «завод „Х“»."""
     out: list[str] = []
-    for m in _ORG_NAME_RE.findall(text or ""):
+    for m in _ORG_NAME_RE.findall(text or "") + _ENTREPRENEUR_RE.findall(text or ""):
         m = m.strip()
         if m and m not in out:
             out.append(m)
@@ -75,15 +76,21 @@ def find_org_names(text: str) -> list[str]:
 _REGION_KIND = {"область": r"обл", "край": r"кра", "округ": r"округ"}
 
 
-def region_mentioned(region: str, text: str) -> bool:
+def region_mentioned(region: str, text: str, company_name: str | None = None) -> bool:
     """Регион назван в тексте явно: «Тульская область» ↔ «в Тульской области», «Башкортостан».
 
-    Города федерального значения не считаются: «Москва» есть почти в каждой новости
-    (Мосбиржа, московский офис) и не различает тёзок."""
+    Федеральные города различают тёзок только при явной связи с компанией,
+    например «научно-производственное предприятие „Полихим“ из Санкт-Петербурга»."""
     words = norm(region).replace("(", " ").replace(")", " ").split()
     t = norm(text)
-    if not words or words[0].startswith("г.") or "федерального значения" in norm(region):
+    if not words:
         return False
+    if words[0].startswith("г.") or "федерального значения" in norm(region):
+        city = norm_company(region.removeprefix("г.").removeprefix("Г."))
+        origins = {"санкт петербург": "санкт петербурга", "москва": "москвы", "севастополь": "севастополя"}
+        company = norm_company(company_name or "")
+        origin = origins.get(city.removeprefix("г ").removeprefix("город федерального значения "))
+        return bool(company and origin and f" {company} из {origin} " in f" {norm_company(text)} ")
     if words[-1] in _REGION_KIND and len(words) >= 2:  # «Тульская область» → «тульск\w* обл»
         stem = words[0][:-2]
         return re.search(rf"\b{re.escape(stem)}\w* {_REGION_KIND[words[-1]]}", t) is not None

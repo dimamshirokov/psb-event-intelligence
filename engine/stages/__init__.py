@@ -48,7 +48,7 @@ class Context:
 
     def resolver(self):
         """Идентификация компаний (общая для маппера), создаётся один раз."""
-        if self._resolver is None:
+        if self._resolver is None or self._resolver.store is not self.store:
             from ..resolve import Resolver
 
             self._resolver = Resolver(self.store, self.online)

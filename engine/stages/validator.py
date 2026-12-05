@@ -17,7 +17,7 @@ import logging
 import re
 from datetime import datetime
 
-from ..extract import source_text
+from ..extract import current_expansion_evidence, source_text
 from ..models import MOSCOW, now_iso, short_hash
 from ..textutil import find_amount, inn_is_valid, norm_company
 from . import Context
@@ -165,6 +165,10 @@ class Validator:
         metadata = json.loads(raw[0]["meta"] or "{}") if raw else {}
         if metadata.get("publication_date_unknown"):
             return self.finish(row,False,reasons + ["В ленте отсутствует дата публикации"],"uncertain",sources=[src])
+        if (row["event_type"] == "BRANCH_OPENING" and row["parser"] != "structured"
+                and not current_expansion_evidence(row["quote"], raw[0]["published_at"] or "")):
+            return self.finish(row, False, reasons + ["Цитата описывает давнее событие или общую оценку"],
+                               "uncertain", sources=[src])
         when = _day(row["event_date"])
         age = (datetime.now(MOSCOW).date() - when.date()).days if when else None
         if age is None or age > self.cfg["max_event_age_days"] or (age < 0 and row["assertion"] == "fact"):

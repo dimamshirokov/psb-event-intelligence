@@ -1,15 +1,13 @@
 """Идентификация компании (ИНН) и обогащение события сведениями из реестра МСП."""
 from __future__ import annotations
 
-import json
 import logging
 import re
 from dataclasses import replace
 from difflib import SequenceMatcher
 from datetime import date
-from pathlib import Path
 
-from .config import settings
+from .config import industry_patterns, settings
 from .models import Event
 from .store import Store
 from .textutil import find_inns, find_org_names, find_quoted, inn_is_valid, norm, norm_company, program_regions
@@ -23,7 +21,6 @@ SCAN_LIMIT = 50_000  # свободный поиск названий по те�
                      # почти любое слово — чьё-то название)
 FAN_OUT_LIMIT = 50   # компаний на одно отраслевое событие  # онлайн-запросов по названиям на один документ (ЕГРЮЛ медленный и с лимитами)
 
-INDUSTRIES = Path(__file__).resolve().parent.parent / "config" / "industries.json"
 # у кого «к», «против», «в отношении» — тот и ответчик/должник в рисковом событии
 _DEFENDANT_CUES = ("к ", "против ", "в отношении ", "у ", "с ")
 
@@ -50,8 +47,7 @@ class Resolver:
     def __init__(self, store: Store, online=None) -> None:
         self.store = store
         self.online = online
-        cfg = json.loads(INDUSTRIES.read_text(encoding="utf-8"))
-        self.industries = [(re.compile(k), v) for k, v in cfg.items() if not k.startswith("_")]
+        self.industries = industry_patterns()
         self._names: list[tuple[str, str]] | None = None
         self._registry_size: int | None = None
 
@@ -174,6 +170,8 @@ class Resolver:
                 if self._lookup_failed:
                     self._code = "lookup_failed"
                     return [], [f"ИНН {ev.inn}: внешняя проверка (ЕГРЮЛ/реестр МСП) не ответила"]
+                if not self.online:
+                    self._code = "registry_missing"
                 return [], [f"ИНН {ev.inn} не найден {where}"]
             if ev.company_name and actor not in registered_names(company):
                 self._code = "company_ambiguous"
@@ -241,11 +239,12 @@ class Resolver:
             # плюс название в кавычках в начале заголовка: «Глоракс» не готов погасить облигации...
             lead = _LEAD_QUOTE_RE.match(ev.title or "")
             # (подлежащее заголовка идёт первым: «УльтимаТек» развернёт сеть для АО «Павлик» — событие УльтимаТек)
-            online = [ev.company_name] if ev.company_name and not defendants else []
+            online = [actor if owners else ev.company_name] if ev.company_name and not defendants else []
             online += [d for d in defendants if d not in online]
-            if lead and not defendants:
-                online.append(lead.group(1).strip())
-            online += [c for c in org_names if c not in online and not defendants]
+            if not (ev.attributes or {}).get("actor_grounded"):
+                if lead and not defendants:
+                    online.append(lead.group(1).strip())
+                online += [c for c in org_names if c not in online and not defendants]
             for cand in online[:MAX_ONLINE_NAMES]:
                 try:
                     company, note = self.online.find_by_name(cand, text)

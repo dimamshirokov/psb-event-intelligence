@@ -1,11 +1,19 @@
 """Общие настройки Scheduler, источников, валидации и ранжирования."""
 
+import json
+import re
 from functools import lru_cache
 from pathlib import Path
 
 import yaml
 
 CONFIG = Path(__file__).resolve().parents[1] / "config"
+
+
+@lru_cache(maxsize=1)
+def industry_patterns():
+    mapping = json.loads((CONFIG / "industries.json").read_text(encoding="utf-8"))
+    return [(re.compile(key), value) for key, value in mapping.items() if not key.startswith("_")]
 
 
 @lru_cache(maxsize=1)

@@ -226,7 +226,9 @@ class FnsClient:
             return None, f"«{name}»: слишком короткое название для поиска в ЕГРЮЛ"
         res = self.egrul_search(name)
         exact = [r for r in res["rows"] if norm_company(r["name"]) == key or norm_company(r["full_name"] or "") == key]
-        alive = [r for r in exact if not r.get("end_date") and r.get("kind") != "fl"]
+        explicit_ip = re.search(r"(?<!\w)ИП\s+" + r"\s+".join(re.escape(part) for part in key.split()) + r"(?!\w)",
+                                norm(text).replace("ё", "е"), re.IGNORECASE) if len(key.split()) >= 3 else None
+        alive = [r for r in exact if not r.get("end_date") and (r.get("kind") == "fl") == bool(explicit_ip)]
         if not alive:
             # действующей компании нет: тёзка, прекративший деятельность (ООО «СБЕР» 2018 г.), — почти
             # наверняка другое юрлицо, а новость — о живом бизнесе. ИНН не присваиваем.
@@ -236,7 +238,7 @@ class FnsClient:
                               f"(например, ИНН {exact[0]['inn']}, {exact[0]['end_date']}), ИНН не присвоен")
             return None, f"«{name}»: в ЕГРЮЛ нет действующей компании с таким названием"
         if len(alive) > 1:
-            by_region = [r for r in alive if r.get("region") and region_mentioned(r["region"], text)]
+            by_region = [r for r in alive if r.get("region") and region_mentioned(r["region"], text, name)]
             if len(by_region) != 1:
                 self.last_code = "company_ambiguous"
                 return None, f"«{name}»: в ЕГРЮЛ {len(alive)} действующих тёзки, ИНН однозначно не определить"
@@ -246,4 +248,5 @@ class FnsClient:
             return None, f"«{name}»: в ЕГРЮЛ {res['total']} совпадений, нужна уточняющая информация"
         r = alive[0]
         self.last_code = "mapped"
-        return self.company(r["inn"], r), f"«{name}» найдена в ЕГРЮЛ онлайн: ИНН {r['inn']}, ОГРН {r['ogrn']}"
+        registry = "ЕГРИП" if explicit_ip else "ЕГРЮЛ"
+        return self.company(r["inn"], r), f"«{name}» найден(а) в {registry} онлайн: ИНН {r['inn']}, ОГРН {r['ogrn']}"

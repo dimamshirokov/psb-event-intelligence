@@ -4,6 +4,7 @@ verification:
     egrul: 0.97
     msp: 0.97
     fns: 0.97
+    fedresurs: 0.97
     kad: 0.95
     fssp: 0.95
     zakupki: 0.97
@@ -16,6 +17,9 @@ verification:
     vedomosti: 0.7
     cnews: 0.6
     new_retail: 0.6
+    business_online: 0.6
+    agroinvestor: 0.6
+    oborot: 0.6
     retail_ru: 0.6
     72ru: 0.6
   trust_by_source_type:
@@ -63,6 +67,8 @@ scheduler:
   retry_max_seconds: 3600
 llm:
   provider: auto
+  local_empty_rules: true
+  local_workers: 1
   rank_explanations: true
   companies_per_poll: 2
   poll_seconds: 10
@@ -81,7 +87,7 @@ ranking:
   debt_reference_rub: 100000
   debt_min_relevance_factor: 0.1
 company_hypotheses:
-  - types: [BRANCH_OPENING, HIRING_GROWTH, TENDER_WIN, CONSTRUCTION_TENDER_WIN, NEW_SALES_CHANNEL]
+  - types: [BRANCH_OPENING, HIRING_GROWTH, TENDER_WIN, CONSTRUCTION_TENDER_WIN, NEW_SALES_CHANNEL, CAPITAL_INVESTMENT, EQUIPMENT_PURCHASE, FLEET_EXPANSION, PUBLIC_FUNDING, SUPPORT_PARTICIPATION]
     text: Уточнить сроки расширения и потребность в финансировании расходов.
   - types: [TAX_PROBLEM, COURT_CLAIM, ENFORCEMENT, STAFF_REDUCTION, CONTRACT_TERMINATION]
     text: Проверить влияние обязательств и изменений деятельности на денежный поток.

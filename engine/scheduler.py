@@ -130,7 +130,11 @@ class Scheduler:
                     if src.name not in pending:
                         due = self.ctx.store.get_state("poll:" + src.name).get("next_at", 0)
                         if due <= now:
-                            pending[src.name] = pool.submit(collector.run, self.ctx, sources=[src])
+                            started = now - now % collector_job.interval
+                            pending[src.name] = pool.submit(
+                                collector.run, self.ctx, sources=[src],
+                                collection_id=f"scheduled:{started:.6f}", started=started,
+                            )
                         else:
                             deadlines.append(due - now)
                 for job in jobs:

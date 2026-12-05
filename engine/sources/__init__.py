@@ -8,10 +8,13 @@ from .base import Source
 from .company_news import CompanyNewsSource
 from .demo import DemoSource
 from .debt import DebtSource
+from .fedresurs import FedresursSource
 from .fns_watch import FnsStatusSource
 from .legislation import LegislationSource
 from .hh import HhVacanciesSource
+from .press import DevelopmentNewsSource
 from .rss import RssSource
+from .work_russia import WorkRussiaSource
 from .zakupki import ZakupkiContractsSource
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,12 +34,18 @@ def build_sources(names: list[str] | None = None) -> list[Source]:
             out.append(DebtSource(c.get("members_per_poll", 1)))
         elif kind == "company_news":
             out.append(CompanyNewsSource(revisit_days=c["revisit_days"]))
+        elif kind == "fedresurs":
+            out.append(FedresursSource(limit=c["per_poll"]))
         elif kind == "laws":
-            out.append(LegislationSource())
+            out.append(LegislationSource(pages_per_poll=c["pages_per_poll"], window_days=c["window_days"], history=c["history"]))
         elif kind == "demo":
             out.append(DemoSource(c["name"], ROOT / c["path"], batch=c.get("batch", 2)))
         elif kind == "rss":
-            out.append(RssSource(c["name"], c["url"]))
+            out.append(RssSource(c["name"], c["url"], limit=c.get("per_poll")))
+        elif kind == "development_news":
+            out.append(DevelopmentNewsSource(c["name"], limit=c["per_poll"], archive_pages=c.get("pages_per_poll", 1)))
+        elif kind == "work_russia":
+            out.append(WorkRussiaSource(per_poll=c["per_poll"], min_delta=c["min_delta"], min_growth=c["min_growth"]))
         elif kind == "hh":
             out.append(HhVacanciesSource(c["name"], c.get("min_growth", 0.3), c.get("min_delta", 5),
                                          per_poll=c.get("per_poll", 40)))

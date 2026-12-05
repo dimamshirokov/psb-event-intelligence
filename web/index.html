@@ -310,6 +310,28 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+.activity { margin: 0 0 24px; }
+.activity-summary { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); margin: 14px 20px; border-block: 1px solid var(--line); }
+.activity-summary div { padding: 10px 12px; }
+.activity-summary b { display: block; font-size: 19px; margin-top: 5px; }
+.activity-summary small { color: var(--ink-2); }
+.activity-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 20px; padding: 4px 20px 14px; }
+.activity h3 { margin: 9px 0; font-size: 14px; }
+.activity-ladder { display: grid; gap: 6px; }
+.activity-step { display: grid; grid-template-columns: minmax(135px,1fr) minmax(40px,1.2fr) 40px; align-items: center; gap: 8px; font-size: 13px; }
+.activity-step .track { height: 7px; background: var(--surface-2); border-radius: 6px; }
+.activity-step i { display: block; height: 100%; background: var(--sales); border-radius: 6px; }
+.activity-step b { text-align: right; }
+.activity-details { padding: 0 20px 14px; }
+.activity-scroll { overflow-x: auto; margin-block: 9px; }
+.activity table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.activity th, .activity td { border-bottom: 1px solid var(--line); padding: 7px 8px; text-align: right; white-space: nowrap; }
+.activity th:first-child, .activity td:first-child { text-align: left; }
+.activity summary { font-weight: 600; cursor: pointer; }
+.activity .loss-count { float: right; }
+.activity-note { color: var(--ink-2); margin: 8px 0; font-size: 12px; }
+@media (max-width: 700px) { .activity-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -340,11 +362,28 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
   </section>
 
   <section class="funnel" aria-label="Конвейер обработки">
-    <div class="stage"><div class="step">01 · СБОРЩИК</div><div class="k">Сырых новостей</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
+    <div class="stage"><div class="step">01 · СБОРЩИК</div><div class="k">Входных документов</div><div class="v num" id="tDocs">0</div><div class="gauge"><b id="gDocs"></b></div><div class="sub" id="sDocs">&nbsp;</div></div>
     <div class="stage"><div class="step">02 · ФИЛЬТР + ПАРСЕР</div><div class="k">Событий компаний</div><div class="v num" id="tEvents">0</div><div class="gauge"><b id="gEvents"></b></div><div class="sub" id="sEvents">&nbsp;</div></div>
     <div class="stage filtered"><div class="step">03 · МАППЕР + ВАЛИДАТОР</div><div class="k">Отсеяно проверкой</div><div class="v num" id="tFiltered">0</div><div class="gauge"><b id="gFiltered"></b></div><div class="sub" id="sFiltered">&nbsp;</div></div>
     <div class="stage sales"><div class="step">04 · ПРАВИЛА</div><div class="k"><i class="sw" style="background:var(--sales)"></i>Сигналы продаж</div><div class="v num" id="tSales">0</div><div class="gauge"><b id="gSales"></b></div><div class="sub" id="sSales">&nbsp;</div></div>
     <div class="stage risk"><div class="step">05 · ПРАВИЛА · РИСКИ</div><div class="k"><i class="sw" style="background:var(--risk)"></i>Риск-сигналы</div><div class="v num" id="tRisk">0</div><div class="gauge"><b id="gRisk"></b></div><div class="sub" id="sRisk">&nbsp;</div></div>
+  </section>
+
+  <section class="panel activity" aria-labelledby="activityHeading">
+    <div class="panel-h"><h2 id="activityHeading">Путь к продуктовому предложению</h2><small id="activityStatus" aria-live="polite"></small></div>
+    <form class="diag-filters" id="activityFilters">
+      <label>Период <select name="period">
+        <option value="all">Всё время</option><option value="24h">Последние 24 часа</option><option value="cycle">Последний цикл сбора</option>
+      </select></label>
+      <label>Источники <select name="group"><option value="">Все</option></select></label>
+    </form>
+    <div class="activity-summary" id="activitySummary"></div>
+    <div class="activity-grid">
+      <div><h3>Продуктовые события</h3><div class="activity-ladder" id="activityLadder"></div></div>
+      <div><h3>Причины потерь</h3><div id="activityLosses"></div></div>
+    </div>
+    <details class="activity-details"><summary>Разбивка по источникам</summary><div id="activityTable" class="activity-scroll"></div></details>
+    <details class="activity-details"><summary>Распределение Product Score</summary><div id="activityScores"></div></details>
   </section>
 
   <div class="grid">
@@ -353,8 +392,8 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
         <div class="feed-title">Поток сигналов<small class="num" id="feedCount"></small></div>
         <div class="seg" id="filter">
           <span class="pill" aria-hidden="true"></span>
-          <button data-f="all" class="on">Все</button>
-          <button data-f="sales">Продажи <span class="c" id="cSales"></span></button>
+          <button data-f="all">Все</button>
+          <button data-f="sales" class="on">Продажи <span class="c" id="cSales"></span></button>
           <button data-f="risk">Риски <span class="c" id="cRisk"></span></button>
           <button data-f="retraction">Отзывы <span class="c" id="cRetr"></span></button>
         </div>
@@ -396,16 +435,20 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
     <div class="diag-body"><label>ИНН компании <input id="companyQuery" inputmode="numeric" maxlength="12"></label>
       <button id="findCompany" type="button">Открыть досье</button>
       <label>Тип <select id="recKind">
-        <option value="product">Продукты</option>
+        <option value="product" selected>Продукты</option>
         <option value="risk">Риски</option>
-        <option value="" selected>Все</option>
+        <option value="">Все</option>
       </select></label>
       <div id="companyFacts" aria-live="polite"></div><div id="companyRecs"></div>
     </div>
   </section>
   <section class="panel" aria-labelledby="lawsHead">
     <div class="panel-h"><h2 id="lawsHead">Законопроекты Госдумы</h2></div>
-    <div class="diag-body"><ul id="lawsList"><li>Загрузка данных СОЗД…</li></ul></div>
+    <div class="diag-body"><label>Отрасль или тема <select id="lawSector">
+      <option value="">Все</option><option>Налоги</option><option>Закупки</option><option>Авиация</option>
+      <option>Промышленность</option><option>ВЭД</option><option>Финансы</option><option>МСП</option>
+      <option>Строительство</option><option>Цифровые технологии</option>
+    </select></label><ul id="lawsList"><li>Загрузка данных СОЗД…</li></ul></div>
   </section>
   <section class="panel diag" id="diag" aria-label="Почему нет сигнала">
     <div class="panel-h"><h2>Почему нет сигнала</h2><small>от общей цифры до конкретной новости: нажмите на число</small></div>
@@ -414,7 +457,7 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
       <label>Источник <select name="source"><option value="">все</option></select></label>
       <label>Стадия <select name="stage"><option value="">все</option></select></label>
       <label>Тип события <select name="event_type"><option value="">все</option></select></label>
-      <label class="chk"><input type="checkbox" name="risk"> Только риски</label>
+      <label>Вид <select name="polarity"><option value="">Все события</option><option value="sales">Продуктовые</option><option value="risk">Риски</option></select></label>
     </form>
     <div class="diag-cols">
       <div><h3>По документам <small id="dDocTotal"></small></h3>
@@ -438,7 +481,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const STATUS = { confirmed: "подтверждено", pending: "ждёт подтверждения", rejected: "отклонено", unresolved: "компания не определена", not_msp: "не МСП", suppressed: "офферы заблокированы", duplicate: "дубль" };
 const ICON = { confirmed: "✓", pending: "…", rejected: "✕", unresolved: "?", not_msp: "–", suppressed: "⊘", duplicate: "=" };
-const SRC = { rbc: "РБК", ria: "РИА Новости", zakupki: "ЕИС закупки", egrul: "ЕГРЮЛ", fns: "ФНС", fssp: "ФССП", kad: "Картотека арбитражных дел", hh: "hh.ru", fedresurs: "Федресурс", manual: "ручной ввод", interfax: "Интерфакс", tass: "ТАСС", kommersant: "Коммерсантъ", vedomosti: "Ведомости", cnews: "CNews", new_retail: "New Retail", retail_ru: "Retail.ru", "72ru": "72.ру" };
+const SRC = { rbc: "РБК", ria: "РИА Новости", zakupki: "ЕИС закупки", egrul: "ЕГРЮЛ", fns: "ФНС", fssp: "ФССП", kad: "Картотека арбитражных дел", hh: "hh.ru", fedresurs: "Федресурс", manual: "ручной ввод", interfax: "Интерфакс", tass: "ТАСС", kommersant: "Коммерсантъ", vedomosti: "Ведомости", cnews: "CNews", new_retail: "New Retail", retail_ru: "Retail.ru", "72ru": "72.ру", business_online: "БИЗНЕС Online", agroinvestor: "Агроинвестор", oborot: "Oborot.ru", corpmsp: "Корпорация МСП", frp: "Фонд развития промышленности", work_russia: "Работа России", my_business: "Мой бизнес · регионы", mineconomy: "Минэкономразвития" };
 const SRC_COLORS = ["#2f5bd3", "#e8590c", "#198754", "#7b4fd6", "#c98a00", "#0f8fa8", "#d6343c", "#5b6270", "#b05f9e", "#3d7a3a"];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fmt = (n) => Number(n || 0).toLocaleString("ru");
@@ -458,7 +501,7 @@ const I = {
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
 };
 
-let records = [], events = new Map(), filter = "all", query = "", stats = {}, logFilter = "all";
+let records = [], events = new Map(), filter = "sales", query = "", stats = {}, logFilter = "all";
 let firstPaint = true, arrived = null; const open = new Set(); const fresh = new Set();
 
 const kindOf = (r) => r.record_type === "retraction" ? "retraction" : r.triggers.some((t) => t.kind === "risk") ? "risk" : "sales";
@@ -480,8 +523,8 @@ function countTo(el, to) {
 function recHTML(r, i) {
   const e = r.event, k = kindOf(r), c = r.company || {};
   const chips = r.record_type === "retraction"
-    ? `<span class="chip risk">${I.alert}Отзыв ранее выданного сигнала: событие опровергнуто</span>`
-    : r.triggers.map((t) => `<span class="chip ${t.kind === "risk" ? "risk" : ""}" data-tip="${esc(t.rule_id + " · " + t.why)}">${t.kind === "risk" ? I.alert : I.spark}${esc(t.name)}</span>`).join("");
+    ? `<span class="chip risk">${I.alert}Сигнал выведен из активных</span>`
+    : r.triggers.filter(t => t.status === "active").map((t) => `<span class="chip ${t.kind === "risk" ? "risk" : ""}" data-tip="${esc(t.rule_id + " · " + t.why)}">${t.kind === "risk" ? I.alert : I.spark}${esc(t.name)}</span>`).join("");
   const srcs = e.sources.map((s) => s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(SRC[s.source] || s.source)}</a>` : esc(SRC[s.source] || s.source)).join(", ");
   const conf = Math.round((e.confidence || 0) * 100), filled = Math.round(conf / 20);
   const amt = rubParts(e.amount);
@@ -510,7 +553,9 @@ function recHTML(r, i) {
 }
 
 function visible(r) {
-  if (filter !== "all" && kindOf(r) !== filter) return false;
+  if (filter === "retraction" && r.record_type !== "retraction") return false;
+  if ((filter === "sales" || filter === "risk") && (r.record_type !== "signal" || !r.triggers.some(
+    t => t.kind === (filter === "sales" ? "product" : "risk") && t.status === "active"))) return false;
   if (!query) return true;
   const c = r.company || {};
   const hay = (r.inn + " " + c.name + " " + c.region + " " + r.event.label + " " + r.triggers.map((t) => t.name).join(" ")).toLowerCase();
@@ -558,19 +603,36 @@ function renderTiles() {
 
 const STAGE_ROWS = [
   ["сборщик → raw_news", "raw_news", { new: "new · ждёт парсера", processed: "processed" }],
-  ["парсер → маппер → валидатор: company_events", "company_events", { pending: "pending · ждёт маппера", mapped: "mapped · ждёт валидатора", not_found: "not_found · не в реестре МСП", validated: "validated" }],
+  ["парсер → маппер → валидатор: company_events", "company_events", { pending: "pending · ждёт маппера", mapped: "mapped · ждёт валидатора", not_found: "not_found · маппинг не завершён", validated: "validated" }],
   ["правила → ранжировщик: triggers", "triggers", { active: "active · с рангом", retracted: "retracted · отозваны" }],
 ];
+const PARSER_NAMES = {
+  llm: "LLM", local: "локальная модель", gigachat: "GigaChat API", rules: "правила",
+  structured: "структурированные данные",
+};
+const MAPPING_LOSS_NAMES = {
+  company_unknown: "ИНН не установлен", company_ambiguous: "Неоднозначная компания или роль",
+  not_msp: "Компания вне реестра МСП", lookup_failed: "ЕГРЮЛ / ФНС недоступны",
+  inn_invalid: "Некорректный ИНН", mapper_error: "Ошибка маппера",
+  legacy_unknown: "Причина не сохранена",
+};
+const stageCount = (label, count) => `<div><span>${esc(label)}</span><b>${fmt(count)}</b></div>`;
+const stageCounts = (counts, labels) => Object.entries(counts || {}).map(([key, count]) =>
+  stageCount(labels[key] || key, count)).join("");
 function renderStages() {
   const f = stats.funnel; if (!f) return;
   const v = f.validated || {};
   $("#stageList").innerHTML = STAGE_ROWS.map(([h, t, labels]) => `<div class="h">${esc(h)}</div>` +
     Object.entries(labels).map(([k, l]) => `<div><i class="sw" style="background:${k === "not_found" || k === "retracted" ? "var(--risk)" : "var(--sales)"}"></i><span>${esc(l)}</span><b>${fmt((f[t] || {})[k] || 0)}</b></div>`).join("")
     + (t === "company_events" ? `<div><i class="sw" style="background:var(--ink-3)"></i><span>validated · is_valid = да / нет</span><b>${fmt(v.valid)} / ${fmt(v.invalid)}</b></div>` : "")).join("")
+    + (Object.keys(f.mapping_losses || {}).length
+      ? `<div class="h">Причины потерь в маппере</div>` + stageCounts(f.mapping_losses, MAPPING_LOSS_NAMES) : "")
     + `<div class="h">Путь риск-событий</div>` + [["extracted","Извлечено"],["mapped","Привязано к ИНН"],
       ["validated","Подтверждено"],["active_triggers","Действующих риск-триггеров"]].map(([key,label]) =>
         `<div><span>${label}</span><b>${fmt(f.risk_funnel?.[key] || 0)}</b></div>`).join("")
-    + `<div class="h">парсер</div>` + Object.entries(f.parsers || {}).map(([k, n]) => `<div><i class="sw" style="background:var(--ink-3)"></i><span>${esc({ llm: "LLM", rules: "правила", structured: "структурные источники" }[k] || k)}</span><b>${fmt(n)}</b></div>`).join("");
+    + `<div class="h">Разобранные документы</div>` + stageCounts(f.document_parsers, PARSER_NAMES)
+    + stageCount("Без извлечённых событий", f.documents_without_events || 0)
+    + `<div class="h">Парсер извлечённых событий</div>` + stageCounts(f.parsers, PARSER_NAMES);
 }
 
 function renderSources() {
@@ -623,11 +685,13 @@ let currentInn = "";
 async function loadLegislation() {
   const panel = $("#lawsList");
   try {
-    const response = await fetch("/api/legislation?limit=8");
+    const sector = $("#lawSector").value;
+    const response = await fetch("/api/legislation?" + new URLSearchParams({limit:8,sector}));
     if (!response.ok) throw new Error();
     const rows = await response.json();
+    if ($("#lawSector").value !== sector) return;
     panel.innerHTML = rows.map(b => `<li>${evidenceLink(b.url,b.ref + " · " + b.title)}<br>
-      <small>${esc(b.published_at)} · ${esc(b.stage)}${b.business_relevant ? " · связь с бизнесом" : ""}</small></li>`).join("")
+      <small>${esc(b.published_at)} · ${esc(b.stage)}${b.sectors?.length ? " · " + esc(b.sectors.join(", ")) : ""}</small></li>`).join("")
       || "<li>Карточки появятся после опроса СОЗД.</li>";
   } catch {
     panel.textContent = "Список законопроектов недоступен.";
@@ -641,11 +705,11 @@ async function loadRecommendations() {
   if (!response.ok) return;
   const rows = await response.json();
   if (currentInn !== requestInn || $("#recKind").value !== kind) return;
-  $("#recCount").textContent = "Показано " + rows.length + " · всего в базе " + (stats.funnel?.recommendations ?? "—");
+  $("#recCount").textContent = `Показано ${fmt(rows.length)}`;
   const container = $("#companyRecs");
   const opened = new Set([...container.querySelectorAll("details[open]")].map(el => el.dataset.id));
   container.innerHTML = rows.map(r => `<details data-id="${esc(r.id)}" ${opened.has(r.id) ? "open" : ""}><summary>${esc(r.trigger)} · ИНН ${esc(r.inn)} · приоритет ${esc(String(r.priority))}</summary>
-    <p>${esc(r.hypothesis)}. ${esc(r.question)}</p>
+    <p>${esc(r.action || r.question)}</p>
     <p>Разбор · ${esc(r.analysis === "llm" ? r.analysis_provider || "LLM" : "правила")}</p>
     ${r.risk_context.map(x => `<p>${esc(x.trigger)}</p>`).join("")}
     <ol>${r.evidence.map(e => `<li>${esc(e.event_date)} · ${evidenceLink(e.url,e.source)} · ${esc(({fact:"факт",plan:"план"})[e.assertion] || e.assertion || "")} ${e.amount != null ? " · " + fmt(e.amount) + " ₽" : ""}<br>${esc(e.quote)}<br><small>Базовый вес ${esc(e.base_weight)} · достоверность ${esc(e.confidence_score)} · значимость ${esc(e.relevance_score?.toFixed(2))} · свежесть ${esc(e.freshness_score?.toFixed(2))}</small></li>`).join("")}</ol>
@@ -664,6 +728,17 @@ $("#findCompany").onclick = async () => {
     if (inn !== currentInn) return;
     $("#companyFacts").textContent = data.company ? data.company.name + " · подтверждённых событий " +
       data.facts.length + " · публикаций в архиве для проверки " + data.publications_to_check.length : "Компания не найдена";
+    if (data.official_checks?.length) {
+      $("#companyFacts").insertAdjacentHTML("beforeend", `<details><summary>Проверить в официальных реестрах</summary>
+        <ul>${data.official_checks.map(c => `<li>${evidenceLink(c.url,c.name)} · ${esc(c.lookup)}</li>`).join("")}</ul></details>`);
+    }
+    if (data.company?.okved) {
+      fetch("/api/legislation?" + new URLSearchParams({inn,limit:4})).then(r => r.json()).then(bills => {
+        if (inn !== currentInn || !Array.isArray(bills) || !bills.length) return;
+        $("#companyFacts").insertAdjacentHTML("beforeend", `<details><summary>Законопроекты по ОКВЭД для проверки</summary>
+          <ul>${bills.map(b => `<li>${evidenceLink(b.url,b.ref + " · " + b.title)} · ${esc(b.stage)}</li>`).join("")}</ul></details>`);
+      }).catch(() => {});
+    }
     for (const h of data.hypotheses || []) {
       $("#companyFacts").insertAdjacentHTML("beforeend", `<p>Гипотеза · ${esc(h.hypothesis)} Оснований: ${h.event_ids.length}</p>`);
     }
@@ -674,18 +749,84 @@ $("#findCompany").onclick = async () => {
   }
   await loadRecommendations();
 };
+const ACTIVITY_COLUMNS = [
+  ["documents","Документы"],["unique_events","События"],["found_inns","ИНН"],["msp_companies","Компании МСП"],
+  ["verified_events","Подтверждено"],["rejected_rows","Отклонено"],["no_rule","Без правила"],
+  ["product_triggers","Продукты"],["risk_triggers","Риски"],["recommendations","Рекомендации"]
+];
+let activityRequest = 0;
+async function loadActivity() {
+  const request = ++activityRequest;
+  const form = $("#activityFilters");
+  try {
+    const response = await fetch("/api/activity?" + new URLSearchParams(new FormData(form)));
+    if (!response.ok) throw new Error();
+    const a = await response.json();
+    if (request !== activityRequest) return;
+    if (form.elements.group.options.length === 1) {
+      for (const [value, label] of Object.entries(a.groups)) form.elements.group.add(new Option(label,value));
+    }
+    const s = a.summary;
+    $("#activityStatus").textContent = a.period === "cycle" ? (a.cycle.started_at ? "Сбор начат " +
+      new Intl.DateTimeFormat("ru-RU", {dateStyle:"short",timeStyle:"short",timeZone:"Europe/Moscow"}).format(new Date(a.cycle.started_at))
+      : "Новому сбору ещё не присвоен цикл") : "";
+    $("#activitySummary").innerHTML = ACTIVITY_COLUMNS.filter(([k]) => k !== "rejected_rows").map(([k,label]) =>
+      `<div><small>${label}</small><b class="num">${fmt(s[k])}</b></div>`).join("");
+    const ladder = [["product_candidates","Извлечено"],["product_mapped","Связано с ИНН"],
+      ["product_validated","Подтверждено"],["product_trigger_events","Сработало правило"]];
+    $("#activityLadder").innerHTML = ladder.map(([k,label]) => `<div class="activity-step"><span>${label}</span>
+      <span class="track" aria-hidden="true"><i style="width:${100 * s[k] / Math.max(1,s.product_candidates)}%"></i></span>
+      <b class="num">${fmt(s[k])}</b></div>`).join("") +
+      `<p class="activity-note">Документов без извлечённых событий ${fmt(s.documents_without_events)}. Продуктовых рекомендаций ${fmt(s.product_recommendations)}.</p>`;
+    $("#activityLosses").innerHTML = a.product_losses.length ? a.product_losses.slice(0,7).map(x =>
+      `<div class="activity-note"><span>${esc(x.label)}</span><b class="loss-count num">${fmt(x.total)}</b></div>`).join("") :
+      '<p class="activity-note">В этой выборке потерь по продуктовым событиям нет.</p>';
+    const details = (x) => [...Object.entries(x.types).map(([k,v]) => `${a.event_labels[k] || k} ${fmt(v)}`),
+      ...Object.entries(x.reasons).map(([k,v]) => `${a.reason_labels[k] || k} ${fmt(v)}`)].map(esc).join(" · ");
+    const sourceDetails = a.sources.map(x => `<tr><td><details><summary>${esc(SRC[x.source] || x.source)}</summary><small>${esc(a.groups[x.source_group])}</small></details></td>
+      ${ACTIVITY_COLUMNS.map(([k]) => `<td class="num">${fmt(x[k])}</td>`).join("")}</tr>
+       <tr hidden><td colspan="${ACTIVITY_COLUMNS.length + 1}" style="white-space:normal">${details(x) || "Извлечённых событий нет"}</td></tr>`).join("");
+    const attempts = a.period === "cycle" ? Object.entries(a.cycle.sources || {}).map(([source, v]) =>
+      `${SRC[source] || source} — ${v.error ? (
+        source === "zakupki" && v.error === "RuntimeError" ? "сайт потребовал проверку доступа" : "сбой получения данных"
+      ) : `получено ${fmt(v.received)}, новых ${fmt(v.new)}`}`) : [];
+    $("#activityTable").innerHTML = (attempts.length ? `<p class="activity-note">${esc(attempts.join(" · "))}</p>` : "") +
+      (sourceDetails ? `<table><thead><tr><th>Источник</th>${ACTIVITY_COLUMNS.map(([,label]) => `<th>${label}</th>`).join("")}</tr></thead>
+      <tbody>${sourceDetails}</tbody></table>` : '<p class="activity-note">Документов в выборке нет.</p>');
+    for (const detail of $("#activityTable").querySelectorAll("details")) detail.ontoggle = () => {
+      detail.closest("tr").nextElementSibling.hidden = !detail.open;
+    };
+    $("#activityScores").innerHTML = `<p class="activity-note">Product Score задаёт приоритет. Нижнего отсечения по баллу нет. Без оценки ${fmt(a.scores.unscored)}.</p>
+      <table><thead><tr><th>Баллы</th><th>Оценено</th><th>Активно</th></tr></thead><tbody>${a.scores.bins.map(x =>
+      `<tr><td>${x.from}–${x.to}</td><td>${fmt(x.scored)}</td><td>${fmt(x.active)}</td></tr>`).join("")}</tbody></table>`;
+  } catch {
+    if (request === activityRequest) $("#activityStatus").textContent = "Статистика сейчас недоступна";
+  }
+}
+$("#activityFilters").addEventListener("change", loadActivity);
+$("#activityFilters").addEventListener("submit", e => e.preventDefault());
+
+async function loadRecords() {
+  const current = filter;
+  const kind = {sales: "product", risk: "risk"}[current];
+  const response = await fetch("/api/records" + (kind ? "?kind=" + kind : ""));
+  if (!response.ok) return;
+  const rows = await response.json();
+  if (current === filter && Array.isArray(rows)) { records = rows; renderFeed(); }
+}
 async function refreshFeed() {
-  const [recs,evs] = await Promise.all(["/api/records","/api/events"].map(async url => (await fetch(url)).json()));
-  if (Array.isArray(recs)) records = recs;
+  const [,evs] = await Promise.all([loadRecords(), fetch("/api/events").then(r => r.json())]);
   if (Array.isArray(evs)) evs.forEach(e => events.set(e.id,e));
   await loadStats(); renderAll(); await loadRecommendations();
 }
 async function boot() {
-  const [recs, evs] = await Promise.all([fetch("/api/records").then((r) => r.json()), fetch("/api/events").then((r) => r.json())]);
-  records = Array.isArray(recs) ? recs : []; (Array.isArray(evs) ? evs : []).reverse().forEach((e, i) => events.set(e.id, { ...e, _t: i }));
+  const [,evs] = await Promise.all([loadRecords(), fetch("/api/events").then(r => r.json())]);
+  (Array.isArray(evs) ? evs : []).reverse().forEach((e, i) => events.set(e.id, { ...e, _t: i }));
+  loadActivity();
   await loadStats(); renderAll(); movePill(); loadDiag(); loadRecommendations();
+  $("#lawSector").onchange = loadLegislation;
   loadLegislation();
-  setInterval(() => {refreshFeed().catch(() => {}); loadDiag(); loadLegislation();}, 30000);
+  setInterval(() => {refreshFeed().catch(() => {}); loadDiag(); loadLegislation(); loadActivity();}, 30000);
   const es = new EventSource("/api/stream");
   es.onopen = () => { $("#live").classList.add("on"); $("#liveTxt").textContent = "поток подключён"; };
   es.onerror = () => { $("#live").classList.remove("on"); $("#liveTxt").textContent = "переподключение…"; };
@@ -703,7 +844,7 @@ const D = { level: null, reason: null, page: 1, item: null, optsLoaded: false };
 const STAGE_RU = { parser: "парсер", mapper: "маппер", validator: "валидатор", rules: "правила", signal: "сигнал", events: "события", unknown: "—" };
 function diagQuery(extra = {}) {
   const f = new FormData($("#diagFilters")), q = new URLSearchParams();
-  for (const [k, v] of f.entries()) if (v) q.set(k, k === "risk" ? "1" : v);
+  for (const [k, v] of f.entries()) if (v) { if (k === "polarity") q.set(v, "1"); else q.set(k, v); }
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return q.toString();
 }
@@ -787,7 +928,7 @@ function movePill() {
 addEventListener("resize", movePill); document.fonts?.ready.then(movePill);
 $("#filter").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
-  filter = b.dataset.f; document.querySelectorAll("#filter button").forEach((x) => x.classList.toggle("on", x === b)); movePill(); renderFeed();
+  filter = b.dataset.f; document.querySelectorAll("#filter button").forEach((x) => x.classList.toggle("on", x === b)); movePill(); renderFeed(); loadRecords().catch(() => {});
 });
 let qt; $("#search").addEventListener("input", (e) => { clearTimeout(qt); qt = setTimeout(() => { query = e.target.value.trim().toLowerCase(); renderFeed(); }, 120); });
 addEventListener("keydown", (e) => {

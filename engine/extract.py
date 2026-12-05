@@ -11,12 +11,27 @@ from __future__ import annotations
 import yaml
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from .models import Document, Event
-from .textutil import find_amount, norm
+from .textutil import find_amount, find_org_names, norm, norm_company
 
 CONFIG = Path(__file__).resolve().parent.parent / "config" / "events.yaml"
+_RETROSPECTIVE = re.compile(r"\b(?:год|два года|три года|четыре года|\d+ (?:лет|год\w*)) назад\b")
+_HYPOTHETICAL_COST = re.compile(r"\b(?:открыть|открытие)\b[^.!?]{0,130}\b(?:стоит|может стоить|обошл\w* бы)\b")
+_MENTIONED_YEAR = re.compile(r"\bв ((?:19|20)[0-9]{2}) год\w*\b")
+
+
+def current_expansion_evidence(quote: str, published_at: str) -> bool:
+    text = norm(quote)
+    if _RETROSPECTIVE.search(text) or _HYPOTHETICAL_COST.search(text):
+        return False
+    try:
+        published = date.fromisoformat(published_at[:10])
+    except ValueError:
+        return True  # дату отдельно проверяет валидатор
+    return not any(int(year) < published.year - 1 for year in _MENTIONED_YEAR.findall(text))
 
 
 @dataclass
@@ -62,7 +77,56 @@ class Catalog:
 
 
 def _sentences(text: str) -> list[str]:
-    return [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text) if s.strip()]
+    return [s.strip() for s in re.split(
+        r"(?<=[.!?])\s+|\n+|(?:(?<=;)\s+|(?<=,)\s+а\s+)(?=(?:ООО|ПАО|АО|ИП|ЗАО)\s+[«\"“])", text
+    ) if s.strip()]
+
+
+_COMPANY_SUBJECT = re.compile(
+    r'^\s*(?:(?:[А-ЯЁ][а-яё-]+\s+){0,2}(?:компания|предприятие|завод|сеть|холдинг|производитель|'
+    r'научно-производственное предприятие)\s+|(?:ООО|АО|ПАО|ИП|ЗАО|НАО|НПП)\s+)?'
+    r'[«"“]([^»"”]{2,100})[»"”]\s+[а-яё]', re.IGNORECASE,
+)
+_CONTINUING_SUBJECT = re.compile(
+    r"^(?:она|оно|предприятие|компания)\s|^(?:лизинговое финансирование|полученные средства)\b[^.!?]{0,130}\bкомпании\b",
+    re.IGNORECASE,
+)
+_COORDINATED_COMPANY = re.compile(
+    r"[»\"”]\s+и\s+(?:ООО|АО|ПАО|ИП|ЗАО|НАО)\s+[«\"“]([^»\"”]+)[»\"”]",
+    re.IGNORECASE,
+)
+
+_REFERENCE = re.compile(r'(?:контракт|договор|дело|закупк)[а-я]*\s*№\s*([а-яa-z0-9/-]+)')
+
+
+def subject_name(quote: str) -> str | None:
+    match = _COMPANY_SUBJECT.match(quote)
+    if match:
+        return match[1]
+    if len(parts := _sentences(quote)) == 2 and _CONTINUING_SUBJECT.match(parts[1]):
+        names = find_org_names(parts[0])
+        return names[0] if len(names) == 1 else None
+    return None
+
+
+def coordinated_subjects(quote: str) -> list[str]:
+    first = _COMPANY_SUBJECT.match(quote)
+    second = _COORDINATED_COMPANY.match(quote, first.end(1)) if first else None
+    if second and len(find_org_names(quote)) == 2:
+        return [first[1], second[1]]
+    return []
+
+
+def _quotes_for_event(matches: list[str], company_level: bool) -> list[str]:
+    """Одна цитата на компанию и явный номер события, с резервом для заголовков без прямого подлежащего."""
+    if not matches or not company_level:
+        return matches[:1]
+    by_actor = {}
+    for sentence in matches:
+        if actor := subject_name(sentence):
+            ref = _REFERENCE.search(norm(sentence))
+            by_actor.setdefault((norm_company(actor), ref[1] if ref else None), sentence)
+    return list(by_actor.values()) or matches[:1]
 
 
 def source_text(title: str, text: str) -> str:
@@ -112,37 +176,47 @@ class Extractor:
         originals = _sentences(raw)  # цитата берётся из исходного текста, сопоставление — по нормализованному
         events: list[Event] = []
         for spec in self.catalog.specs.values():
-            quote = next((s for s in originals if any(p.search(norm(s)) for p in spec.patterns)), None)
-            if quote is None or (spec.requires and not spec.requires.search(full)):
+            if spec.requires and not spec.requires.search(full):
                 continue
-            hit = norm(quote)
-            etype = spec.type
-            if spec.refine and spec.refine[0].search(full):
-                etype = spec.refine[1]
-            if any(e.type == etype for e in events):
-                continue
-            # опровержение / неуверенность оцениваем по предложению с событием и заголовку
-            scope = f"{norm(doc.title)} {hit}"
-            events.append(
-                Event(
-                    type=etype,
-                    doc_id=doc.id,
-                    source=doc.source,
-                    source_type=doc.source_type,
-                    title=doc.title,
-                    description=(doc.text or doc.title)[:600],
-                    date=doc.published_at,
-                    url=doc.url,
-                    inn=doc.meta.get("inn"),
-                    company_name=doc.meta.get("company"),
-                    amount=find_amount(hit),
-                    okved_targets=doc.meta.get("okved_targets", []),
+            matches = []
+            for i, sentence in enumerate(originals):
+                if not any(pattern.search(norm(sentence)) for pattern in spec.patterns):
+                    continue
+                if (spec.type == "NEW_SALES_CHANNEL" and norm(sentence).startswith("оператором ")
+                        and not re.search(r"открыл|запуст|начал[аои]? работу", norm(doc.title))):
+                    continue
+                if i and not spec.industry and spec.polarity == "sales" and _CONTINUING_SUBJECT.match(sentence):
+                    names = find_org_names(originals[i - 1])
+                    if len(names) == 1 and not find_org_names(sentence):
+                        sentence = f"{originals[i - 1]} {sentence}"
+                matches.append(sentence)
+            if spec.type == "BRANCH_OPENING":
+                matches = [sentence for sentence in matches if current_expansion_evidence(sentence, doc.published_at)
+                           and not re.search(r"исполнительн\w* производств|производств\w* (?:о взыскан|по делу)|фссп откр\w* производств", norm(sentence))]
+            if doc.source in {"corpmsp", "frp"} and not spec.industry:
+                matches.sort(key=lambda sentence: not bool(find_org_names(sentence)))
+            company_level = not spec.industry and spec.polarity == "sales"
+            for quote in _quotes_for_event(matches, company_level):
+                hit = norm(quote)
+                etype = spec.refine[1] if spec.refine and spec.refine[0].search(hit) else spec.type
+                scope = hit if subject_name(quote) and quote != doc.title else f"{norm(doc.title)} {hit}"
+                actor = doc.meta.get("company") or (subject_name(quote) if company_level else None)
+                actors = [actor]
+                if company_level and not doc.meta.get("company"):
+                    actors = coordinated_subjects(quote) or actors
+                events.extend(Event(
+                    type=etype, doc_id=doc.id, source=doc.source, source_type=doc.source_type,
+                    title=doc.title, description=(doc.text or doc.title)[:600], date=doc.published_at,
+                    url=doc.url, inn=doc.meta.get("inn"),
+                    company_name=participant,
+                    amount=find_amount(hit), okved_targets=doc.meta.get("okved_targets", []),
                     negated=any(p.search(scope) for p in self.catalog.denial
                                 if etype != "CONTRACT_TERMINATION" or p.pattern != "расторг"),
-                    hedged=any(p.search(scope) for p in self.catalog.hedge),
-                    quote=quote,
-                )
-            )
-        # «заключил контракт по итогам тендера» — это победа в тендере, не отдельное событие
-        found = {e.type for e in events}
-        return [e for e in events if not (e.type in self.catalog.specs and found.intersection(self.catalog.specs[e.type].suppressed_by))]
+                    hedged=any(p.search(scope) for p in self.catalog.hedge), quote=quote,
+                ) for participant in actors)
+        # Подписание по итогам закупки и победа по той же цитате дают один сигнал о закупке.
+        specific = {(norm_company(e.company_name or ""), norm(e.quote).strip(" ."), e.type) for e in events}
+        return [e for e in events if not any(
+            (norm_company(e.company_name or ""), norm(e.quote).strip(" ."), other) in specific
+            for other in self.catalog.specs[e.type].suppressed_by
+        )]

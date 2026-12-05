@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from .activity import activity_report
 from . import api
 from .intelligence import recommendations, dossier
 from .diagnostics import Diagnostics, Filters
@@ -69,7 +70,10 @@ def make_handler(sched: Scheduler, broker: Broker):
             if url.path in ("/", "/index.html"):
                 return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
             if url.path == "/api/records":
-                return self._json(api.list_records(store, catalog, limit))
+                kind = (q.get("kind") or [None])[0]
+                if kind not in {None, "product", "risk"}:
+                    return self._json({"error": "Invalid signal type"}, 400)
+                return self._json(api.list_records(store, catalog, min(500, max(1, limit)), kind))
             if url.path == "/api/events":
                 return self._json(api.list_events(store, catalog, limit))
             if url.path == "/api/triggers":
@@ -99,14 +103,30 @@ def make_handler(sched: Scheduler, broker: Broker):
                 card = diag.event_card(item_id) if level == "event" else diag.document_card(item_id)
                 return self._json(card) if card else self._json({"error": "not found"}, 404)
             if url.path == "/api/legislation":
+                sector = q.get("sector", [None])[0]
+                ref = q.get("ref", [None])[0]
+                inn = q.get("inn", [None])[0]
+                okved = (store.company(inn) or {}).get("okved") if inn else None
+                if inn and not okved:
+                    return self._json([])
                 rows = store.rows(
-                    "WITH latest AS (SELECT title,url,text stage,published_at,"
+                    "WITH changes AS (SELECT title,url,text stage,published_at,"
                     " json_extract(meta,'$.ref') ref,json_extract(meta,'$.business_relevant') business_relevant,"
+                    " COALESCE(json_extract(meta,'$.sectors'),'[]') sectors,"
+                    " COALESCE(json_extract(meta,'$.okved_scope'),'[]') okved_scope,"
                     " ROW_NUMBER() OVER (PARTITION BY url ORDER BY published_at DESC,rowid DESC) pos"
-                    " FROM raw_news WHERE source='sozd') SELECT title,url,stage,published_at,ref,business_relevant"
-                    " FROM latest WHERE pos=1 ORDER BY published_at DESC,business_relevant DESC,ref LIMIT ?",
-                    (min(max(limit,1),100),),
+                    " FROM raw_news WHERE source='sozd' "
+                    " AND (:ref IS NULL OR json_extract(meta,'$.ref')=:ref) "
+                    " AND (:sector IS NULL OR EXISTS (SELECT 1 FROM json_each(meta,'$.sectors') WHERE value=:sector))"
+                    " AND (:okved IS NULL OR EXISTS (SELECT 1 FROM json_each(meta,'$.okved_scope')"
+                    " WHERE :okved=value OR instr(:okved,value||'.')=1)))"
+                    " SELECT title,url,stage,published_at,ref,business_relevant,sectors,okved_scope FROM changes"
+                    " WHERE :ref IS NOT NULL OR pos=1 ORDER BY published_at DESC,business_relevant DESC,ref LIMIT :limit",
+                    {"sector":sector,"ref":ref,"okved":okved,"limit":min(max(limit,1),100)},
                 )
+                for row in rows:
+                    row["sectors"] = json.loads(row["sectors"])
+                    row["okved_scope"] = json.loads(row["okved_scope"])
                 return self._json(rows)
             if url.path == "/api/recommendations":
                 kind = (q.get("kind") or [None])[0]
@@ -118,6 +138,11 @@ def make_handler(sched: Scheduler, broker: Broker):
                 return self._json(store.get_state("scheduler"))
             if url.path == "/api/funnel":
                 return self._json(api.funnel(store))
+            if url.path == "/api/activity":
+                try:
+                    return self._json(activity_report(store, catalog, q.get("period", ["all"])[0], q.get("group", [""])[0]))
+                except ValueError as exc:
+                    return self._json({"error": str(exc)}, 400)
             if url.path == "/api/stats":
                 return self._json(api.stats(store, catalog, dict(ctx.stats)))
             if url.path.startswith("/api/company/"):

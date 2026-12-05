@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS raw_news (
     fetched_at TEXT DEFAULT CURRENT_TIMESTAMP, processed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_raw_status ON raw_news(status);
+CREATE INDEX IF NOT EXISTS ix_raw_status_fetched ON raw_news(status,fetched_at);
+CREATE INDEX IF NOT EXISTS ix_raw_type ON raw_news(source_type);
+CREATE INDEX IF NOT EXISTS ix_law_updates ON raw_news(published_at) WHERE source='sozd';
 -- 2. фильтр + парсер → «company events»: pending → (маппер) mapped | not_found → (валидатор) validated
 CREATE TABLE IF NOT EXISTS company_events (
     id TEXT PRIMARY KEY, raw_id TEXT, parent_id TEXT,
@@ -100,7 +103,7 @@ _MIGRATIONS = {
     "triggers": {"base_weight":"REAL", "source_weight":"REAL", "relevance_score":"REAL",
                  "freshness_score":"REAL", "confidence_score":"REAL", "scored_on":"TEXT"},
     "recommendation_notes": {"provider": "TEXT"},
-    "raw_news": {"parser_used": "TEXT", "outcome_code": "TEXT", "llm_error": "TEXT"},
+    "raw_news": {"parser_used": "TEXT", "outcome_code": "TEXT", "llm_error": "TEXT", "collection_id": "TEXT"},
     "company_events": {"reason_code": "TEXT", "reason_detail": "TEXT", "related_event_id": "TEXT",
                        "assertion": "TEXT", "attributes": "TEXT", "mapping_status":"TEXT",
                        "validation_status":"TEXT", "validated_at":"TEXT", "extraction_confidence":"REAL",
@@ -181,8 +184,15 @@ class Store:
                                 "AND (c.is_msp=0 OR c.status IN ('liquidating','liquidated'))")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_companies_ogrn ON companies(ogrn) WHERE ogrn IS NOT NULL")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_companies_legal ON companies(norm_legal_name) WHERE norm_legal_name IS NOT NULL")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_raw_collection ON raw_news(collection_id) WHERE collection_id IS NOT NULL")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_raw ON company_events(raw_id)")
             self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_reason ON company_events(reason_code)")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_pending_order ON company_events(created_at) WHERE status='pending'")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_mapped_order ON company_events(created_at) WHERE status='mapped'")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_map_retry ON company_events(retry_at) WHERE mapping_status='error'")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ix_ce_rules_wait ON company_events(created_at) "
+                            "WHERE status='validated' AND is_valid=1 AND inn IS NOT NULL AND ruled_at IS NULL")
+
             self.db.commit()
 
     def close_reader(self):
@@ -195,6 +205,16 @@ class Store:
 
     @contextmanager
     def transaction(self):
+        if getattr(self._local, "atomic", False):
+            self.db.execute("SAVEPOINT nested_stage_write")
+            try:
+                yield
+            except BaseException:
+                self.db.execute("ROLLBACK TO nested_stage_write")
+                raise
+            finally:
+                self.db.execute("RELEASE nested_stage_write")
+            return
         with self.lock:
             self.db.execute("BEGIN IMMEDIATE")
             self._local.atomic = True
@@ -403,11 +423,12 @@ class Store:
         return n
 
     # --- «сырые новости» --------------------------------------------------------------
-    def add_raw(self, doc) -> bool:
+    def add_raw(self, doc, collection_id: str | None = None) -> bool:
         """False, если документ уже собран раньше (дубль на уровне источника)."""
         return self.insert("raw_news", {
             "id": doc.id, "source": doc.source, "source_type": doc.source_type, "url": doc.url,
             "title": doc.title, "text": doc.text, "published_at": doc.published_at, "meta": doc.meta,
+            "collection_id": collection_id,
         })
 
     # --- состояние коннекторов -------------------------------------------------

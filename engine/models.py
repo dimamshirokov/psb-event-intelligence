@@ -32,6 +32,9 @@ class Document:
 
     @property
     def id(self) -> str:
+        key = self.meta.get("record_id")
+        if key:
+            return short_hash(self.source, key)
         return short_hash(self.source, self.url or "", self.title, self.text)
 
     def to_json(self) -> str:

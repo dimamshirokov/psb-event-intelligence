@@ -38,9 +38,20 @@ def to_event(row: dict) -> Event:
 def run(ctx: Context, limit: int = 500) -> int:
     resolver = ctx.resolver()
     rows = ctx.store.rows(
-        "SELECT ce.*, r.text raw_text,r.meta raw_meta FROM company_events ce LEFT JOIN raw_news r ON r.id = ce.raw_id"
-        " WHERE ce.status='pending' OR (ce.mapping_status='error' AND ce.retry_at<=?)"
-        " ORDER BY ce.created_at, ce.rowid LIMIT ?", (time.time(),limit))
+        """WITH pending AS (
+             SELECT rowid seq, created_at FROM company_events INDEXED BY ix_ce_pending_order
+             WHERE status='pending' ORDER BY created_at, rowid LIMIT :batch
+           ), retry AS (
+             SELECT rowid seq, created_at FROM company_events
+             WHERE mapping_status='error' AND retry_at<=:now AND status<>'pending'
+             ORDER BY created_at, rowid LIMIT :batch
+           ), queue AS (
+             SELECT * FROM pending UNION ALL SELECT * FROM retry ORDER BY created_at,seq LIMIT :batch
+           )
+           SELECT ce.*, r.text raw_text, r.meta raw_meta FROM queue q JOIN company_events ce ON ce.rowid=q.seq
+           LEFT JOIN raw_news r ON r.id=ce.raw_id ORDER BY q.created_at,q.seq""",
+        {"now": time.time(), "batch": limit},
+    )
     if not rows:
         return 0
     resolver.names  # подготовить общий неизменяемый индекс имён перед запуском задач
@@ -54,10 +65,18 @@ def run(ctx: Context, limit: int = 500) -> int:
             if row["parser"] in {"local", "llm", "gigachat"} and row["event_type"] != "INDUSTRY_SUPPORT":
                 text = row["quote"] or text
             return copy(resolver).resolve(ev, text, ctx.catalog.polarity(ev.type))
+        except Exception as exc:
+            return exc
+
+    def online_lookup(row):
+        try:
+            return lookup(row)
         finally:
             ctx.store.close_reader()
 
-    for row, found in zip(rows, prepare(rows, lookup, ctx.settings["pipeline"]["workers"])):
+    resolved = (prepare(rows, online_lookup, ctx.settings["pipeline"]["workers"])
+                if ctx.online else map(lookup, rows))
+    for row, found in zip(rows, resolved):
         try:
             if isinstance(found, Exception):
                 raise found

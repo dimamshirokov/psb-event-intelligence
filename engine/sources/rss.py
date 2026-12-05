@@ -44,10 +44,11 @@ def parse_rss(raw: bytes, source: str) -> list[Document]:
 
 
 class RssSource(Source):
-    def __init__(self, name: str, url: str) -> None:
+    def __init__(self, name: str, url: str, limit: int | None = None) -> None:
         self.name = name
         self.url = url
+        self.limit = limit
 
     def fetch(self, store: Store) -> list[Document]:
         # повторные элементы ленты отсекает store.add_document по хэшу документа
-        return parse_rss(http_get(self.url), self.name)
+        return parse_rss(http_get(self.url), self.name)[:self.limit]
