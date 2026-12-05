@@ -383,7 +383,14 @@ pre.json { margin: 8px 0 0; background: var(--sunken); padding: 12px; border-rad
       <div><h3>Причины потерь</h3><div id="activityLosses"></div></div>
     </div>
     <details class="activity-details"><summary>Разбивка по источникам</summary><div id="activityTable" class="activity-scroll"></div></details>
+    <details class="activity-details"><summary>Доступность источников</summary><div id="activityHealth" class="activity-scroll"></div></details>
     <details class="activity-details"><summary>Распределение Product Score</summary><div id="activityScores"></div></details>
+  </section>
+
+  <section class="panel activity" aria-labelledby="radarHeading">
+    <div class="panel-h"><h2 id="radarHeading">Радар возможностей</h2><small id="radarStatus" aria-live="polite"></small></div>
+    <details class="activity-details" id="radarPanel"><summary>Гипотезы и доказательства</summary><div id="radarRows"></div></details>
+    <details class="activity-details"><summary>Динамика тем и очередь проверки</summary><div id="radarMeta"></div></details>
   </section>
 
   <div class="grid">
@@ -481,7 +488,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const STATUS = { confirmed: "подтверждено", pending: "ждёт подтверждения", rejected: "отклонено", unresolved: "компания не определена", not_msp: "не МСП", suppressed: "офферы заблокированы", duplicate: "дубль" };
 const ICON = { confirmed: "✓", pending: "…", rejected: "✕", unresolved: "?", not_msp: "–", suppressed: "⊘", duplicate: "=" };
-const SRC = { rbc: "РБК", ria: "РИА Новости", zakupki: "ЕИС закупки", egrul: "ЕГРЮЛ", fns: "ФНС", fssp: "ФССП", kad: "Картотека арбитражных дел", hh: "hh.ru", fedresurs: "Федресурс", manual: "ручной ввод", interfax: "Интерфакс", tass: "ТАСС", kommersant: "Коммерсантъ", vedomosti: "Ведомости", cnews: "CNews", new_retail: "New Retail", retail_ru: "Retail.ru", "72ru": "72.ру", business_online: "БИЗНЕС Online", agroinvestor: "Агроинвестор", oborot: "Oborot.ru", corpmsp: "Корпорация МСП", frp: "Фонд развития промышленности", work_russia: "Работа России", my_business: "Мой бизнес · регионы", mineconomy: "Минэкономразвития" };
+const SRC = { rbc: "РБК", ria: "РИА Новости", zakupki: "ЕИС закупки", egrul: "ЕГРЮЛ", fns: "ФНС", fssp: "ФССП", kad: "Картотека арбитражных дел", hh: "hh.ru", fedresurs: "Федресурс", manual: "ручной ввод", interfax: "Интерфакс", tass: "ТАСС", kommersant: "Коммерсантъ", vedomosti: "Ведомости", cnews: "CNews", new_retail: "New Retail", retail_ru: "Retail.ru", "72ru": "72.ру", business_online: "БИЗНЕС Online", agroinvestor: "Агроинвестор", oborot: "Oborot.ru", corpmsp: "Корпорация МСП", frp: "Фонд развития промышленности", work_russia: "Работа России", fns_support: "ФНС · реестр поддержки", sprosradar: "СпросРадар", export67: "Центр экспорта Смоленска", tenderguru: "TenderGuru", tavily: "Tavily", dadata: "DaData", my_business: "Мой бизнес · регионы", mineconomy: "Минэкономразвития" };
 const SRC_COLORS = ["#2f5bd3", "#e8590c", "#198754", "#7b4fd6", "#c98a00", "#0f8fa8", "#d6343c", "#5b6270", "#b05f9e", "#3d7a3a"];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fmt = (n) => Number(n || 0).toLocaleString("ru");
@@ -584,7 +591,7 @@ function renderTiles() {
   const evCount = Math.max(events.size, Object.values(stats.event_status || {}).reduce((a, b) => a + b, 0));
   const statusCounts = Object.keys(stats.event_status || {}).length ? stats.event_status
     : [...events.values()].reduce((a, e) => (a[e.status] = (a[e.status] || 0) + 1, a), {});
-  const filtered = ["rejected", "unresolved", "not_msp", "suppressed", "pending"].reduce((a, s) => a + (statusCounts[s] || 0), 0) + (p.duplicate_documents || 0) + (p.events_duplicate || 0);
+  const filtered = ["rejected", "unresolved", "not_msp", "suppressed"].reduce((a, s) => a + (statusCounts[s] || 0), 0);
   countTo($("#tCompanies"), stats.msp_companies ?? stats.companies ?? 0);
   countTo($("#tDocs"), docs); countTo($("#tEvents"), evCount); countTo($("#tFiltered"), filtered);
   countTo($("#tSales"), sales); countTo($("#tRisk"), risk);
@@ -594,8 +601,8 @@ function renderTiles() {
   $("#sDocs").textContent = `${Object.keys(stats.documents || {}).length || "—"} источников`;
   $("#sEvents").textContent = docs ? `из ${fmt(docs)} сырых новостей` : "—";
   $("#sFiltered").textContent = `${pct(filtered, evCount)} событий не прошли`;
-  $("#sSales").textContent = `${pct(sales, evCount)} событий → оффер`;
-  $("#sRisk").textContent = risk ? `${pct(risk, evCount)} событий → риск` : "пока не было";
+  $("#sSales").textContent = "активные предложения";
+  $("#sRisk").textContent = risk ? "активные предупреждения" : "пока не было";
   $("#cSales").textContent = sales || ""; $("#cRisk").textContent = risk || "";
   const retr = records.length - signals.length; $("#cRetr").textContent = retr || "";
   renderSources(); renderStages();
@@ -795,16 +802,24 @@ async function loadActivity() {
       <b class="num">${fmt(s[k])}</b></div>`).join("") +
       `<p class="activity-note">Документов без извлечённых событий ${fmt(s.documents_without_events)}. Продуктовых рекомендаций ${fmt(s.product_recommendations)}.</p>`;
     $("#activityLosses").innerHTML = a.product_losses.length ? a.product_losses.slice(0,7).map(x =>
-      `<div class="activity-note"><span>${esc(x.label)}</span><b class="loss-count num">${fmt(x.total)}</b></div>`).join("") :
+      `<div class="activity-note"><span>${esc(x.label)}</span><b class="loss-count num"${x.rows > x.total ? ` title="${fmt(x.rows)} строк"` : ""}>${fmt(x.total)}</b></div>`).join("") :
       '<p class="activity-note">В этой выборке потерь по продуктовым событиям нет.</p>';
+    const labels = {configured:"Готов к первому опросу",live_verified:"Последний опрос успешен",
+      degraded:"Опрос завершился со сбоем",blocked_credentials:"Требуется ключ",
+      blocked_plan:"Тариф не даёт нужных полей",blocked_access:"Доступ ограничен",disabled:"Выключен"};
+    const dateOf = new Intl.DateTimeFormat("ru-RU", {dateStyle:"short",timeStyle:"short",timeZone:"Europe/Moscow"});
+    $("#activityHealth").innerHTML = '<table><thead><tr><th>Источник</th><th>Статус</th><th>Последний успешный опрос</th><th>Ошибка</th></tr></thead><tbody>' +
+      Object.entries(a.health || {}).sort().map(([name,v]) => `<tr><td>${esc(SRC[name] || name)}</td>
+      <td>${esc(labels[v.status] || "Нет данных")}</td><td>${v.last_success ? dateOf.format(new Date(v.last_success * 1000)) : "—"}</td>
+      <td>${esc(v.error || "—")}</td></tr>`).join("") + '</tbody></table>';
     const details = (x) => [...Object.entries(x.types).map(([k,v]) => `${a.event_labels[k] || k} ${fmt(v)}`),
       ...Object.entries(x.reasons).map(([k,v]) => `${a.reason_labels[k] || k} ${fmt(v)}`)].map(esc).join(" · ");
     const sourceDetails = a.sources.map(x => `<tr><td><details><summary>${esc(SRC[x.source] || x.source)}</summary><small>${esc(a.groups[x.source_group])}</small></details></td>
       ${ACTIVITY_COLUMNS.map(([k]) => `<td class="num">${fmt(x[k])}</td>`).join("")}</tr>
-       <tr hidden><td colspan="${ACTIVITY_COLUMNS.length + 1}" style="white-space:normal">${details(x) || "Извлечённых событий нет"}</td></tr>`).join("");
+       <tr hidden><td colspan="${ACTIVITY_COLUMNS.length + 1}" style="white-space:normal">${details(x) || "Извлечённых событий нет"}<br>Без текста ${fmt(x.title_only)} · текст от 800 знаков ${fmt(x.substantial_text)} · в очереди ${fmt(x.queued)}</td></tr>`).join("");
     const attempts = a.period === "cycle" ? Object.entries(a.cycle.sources || {}).map(([source, v]) =>
       `${SRC[source] || source} — ${v.error ? (
-        source === "zakupki" && v.error === "RuntimeError" ? "сайт потребовал проверку доступа" : "сбой получения данных"
+        source === "zakupki" && ["RuntimeError","access_check"].includes(v.error) ? "сайт потребовал проверку доступа" : "сбой получения данных"
       ) : `получено ${fmt(v.received)}, новых ${fmt(v.new)}`}`) : [];
     $("#activityTable").innerHTML = (attempts.length ? `<p class="activity-note">${esc(attempts.join(" · "))}</p>` : "") +
       (sourceDetails ? `<table><thead><tr><th>Источник</th>${ACTIVITY_COLUMNS.map(([,label]) => `<th>${label}</th>`).join("")}</tr></thead>
@@ -821,6 +836,37 @@ async function loadActivity() {
 }
 $("#activityFilters").addEventListener("change", loadActivity);
 $("#activityFilters").addEventListener("submit", e => e.preventDefault());
+
+const RADAR_STATES = {open:"Наблюдение", needs_evidence:"Нужно подтверждение", supported:"Подтверждённый факт", refuted:"Опровергнуто", closed:"Закрыто"};
+const RADAR_TOPICS = {production:"Производство", food_service:"Общепит", contract:"Контракты"};
+const OPPORTUNITY_STATES = {eligible_for_contact:"Повод для контакта", needs_clarification:"Уточнить потребность", blocked:"Недоступно", closed:"Потребность закрыта"};
+const CHECK_LABELS = {entity:"Компания и МСП", fact:"Факт", contradiction:"Противоречия", product_need:"Потребность"};
+const CHECK_STATES = {pass:"Подтверждено", fail:"Проверка не пройдена", unknown:"Нужны сведения"};
+const TASK_STATES = {pending:"Ожидает", retry:"Повторная проверка", exhausted:"Лимит попыток", closed:"Закрыта"};
+async function loadRadar() {
+  try {
+    const response = await fetch("/api/hypotheses?limit=40");
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    const rows = data.hypotheses;
+    $("#radarStatus").textContent = rows.length ? `${fmt(rows.length)} последних гипотез` : "Ожидаем наблюдения";
+    $("#radarRows").innerHTML = rows.map(row => `<details class="activity-details"><summary>${esc(row.actor || "Компания уточняется")} · ${esc(RADAR_TOPICS[row.scenario])} · ${esc(RADAR_STATES[row.state])}</summary>
+      <p>${esc(OPPORTUNITY_STATES[row.opportunity])} · ${esc(row.next_action)}</p>
+      <p>${row.inn ? `ИНН ${esc(row.inn)}` : "Уточнить ИНН"}${row.project_ref ? ` · ${esc(row.project_ref)}` : ""}</p>
+      <ul>${Object.entries(row.checks).map(([key, check]) => `<li>${esc(CHECK_LABELS[key])} · ${esc(CHECK_STATES[check.state])} · ${esc(check.reason)}</li>`).join("")}</ul>
+      <ul>${row.evidence.map(item => `<li>${evidenceLink(item.origin, "Источник")} · ${esc(item.stage === "planned" ? "план" : item.stage === "cancelled" ? "отмена" : "наблюдение")} · ${esc(item.quote)}</li>`).join("")}</ul>
+      ${row.verification.map(task => `<p>${esc(TASK_STATES[task.state])} · попыток ${fmt(task.attempts)}${task.next_at && task.state === "retry" ? ` · после ${esc(new Date(task.next_at * 1000).toLocaleString("ru"))}` : ""}</p>`).join("")}</details>`).join("");
+    const latency = data.llm_latency_ms_24h;
+    $("#radarMeta").innerHTML = `<p>${data.queue.map(item => `${esc(TASK_STATES[item.state])} ${fmt(item.n)}`).join(" · ") || "Очередь пуста"}</p>
+      <p>${latency.n ? `LLM за 24 часа · успешных замеров ${fmt(latency.n)} · p50 ${fmt(latency.p50)} мс · p95 ${fmt(latency.p95)} мс` : "За 24 часа нет успешных замеров LLM"}${Number.isFinite(data.tavily.requests) ? ` · Tavily ${fmt(data.tavily.requests)} запросов за день` : ""}</p>
+      ${data.trends.length ? data.trends.slice(0, 12).map(row => `<p>${esc(RADAR_TOPICS[row.topic.split(":")[0]])} · ${esc(row.region)} · ${row.payload.state === "exploratory" ? `${fmt(row.payload.recent_count)} / ${fmt(row.payload.recent_observations)} за 7 дней · ${fmt(row.payload.prior_count)} / ${fmt(row.payload.prior_observations)} за предыдущие 28 дней` : "Недостаточно сопоставимой истории"}</p>`).join("") : "<p>Недостаточно сопоставимой истории</p>"}`;
+    if (data.calendar) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Предпросмотр календаря</summary>${data.calendar.map(row => `<p>${esc(row.recorded_date || "Дата уточняется")} · ${esc(RADAR_TOPICS[row.scenario])} · ${esc(row.next_action)} · ${evidenceLink(row.origin,"Документ")}</p>`).join("") || "Нет подтверждённых проектов"}</details>`);
+    if (data.domino) $("#radarMeta").insertAdjacentHTML("beforeend", `<details><summary>Предпросмотр связей заказчика и поставщиков</summary>${data.domino.map(row => `<p>${esc(row.customer_inn)} → ${esc(row.supplier_inn)} · ${evidenceLink(row.origin,row.project_ref)}</p>`).join("") || "Нет подтверждённых связей"}</details>`);
+  } catch {
+    $("#radarStatus").textContent = "Радар сейчас недоступен";
+  }
+}
+$("#radarPanel").addEventListener("toggle", event => { if (event.currentTarget.open) loadRadar(); });
 
 async function loadRecords() {
   const current = filter;
@@ -839,10 +885,11 @@ async function boot() {
   const [,evs] = await Promise.all([loadRecords(), fetch("/api/events").then(r => r.json())]);
   (Array.isArray(evs) ? evs : []).reverse().forEach((e, i) => events.set(e.id, { ...e, _t: i }));
   loadActivity();
+  loadRadar();
   await loadStats(); renderAll(); movePill(); loadDiag(); loadRecommendations();
   $("#lawSector").onchange = loadLegislation;
   loadLegislation();
-  setInterval(() => {refreshFeed().catch(() => {}); loadDiag(); loadLegislation(); loadActivity();}, 30000);
+  setInterval(() => {refreshFeed().catch(() => {}); loadDiag(); loadLegislation(); loadActivity(); loadRadar();}, 30000);
   const es = new EventSource("/api/stream");
   es.onopen = () => { $("#live").classList.add("on"); $("#liveTxt").textContent = "поток подключён"; };
   es.onerror = () => { $("#live").classList.remove("on"); $("#liveTxt").textContent = "переподключение…"; };
