@@ -232,8 +232,9 @@ $('#dialog-close').onclick=closeModal;
 dialog.addEventListener('close',()=>openedBy?.isConnected && openedBy.focus());
 $('#navigation').innerHTML=Object.entries(pages[role]).map(([key,title])=>
   '<a href="/'+role+'/'+key+'" '+(slug===key?'aria-current="page"':'')+'>'+esc(title)+'</a>').join('');
-$('#role-switch').innerHTML=Object.entries(names).map(([key,title])=>'<a href="/'+key+'/'+Object.keys(pages[key])[0]+'" '+
-  (role===key?'aria-current="true"':'')+'>'+esc(title)+'</a>').join('');
+// Менеджерская часть — главный дашборд «/», администратор — этот АРМ.
+$('#role-switch').innerHTML=[['manager','/'],['admin','/admin/overview']].map(([key,href])=>'<a href="'+href+'" '+
+  (role===key?'aria-current="true"':'')+'>'+esc(names[key])+'</a>').join('');
 $('#page-title').textContent=names[role]+' · '+pages[role][slug];
 document.title=pages[role][slug]+' · Движок событий МСП';
 (role==='admin'?import('/workbench-admin.js'):import('/workbench-manager.js')).then(module=>{

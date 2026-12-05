@@ -157,6 +157,34 @@ def print_stats(store: Store, limit: int = 10) -> None:
               f"{t['trigger']} | {t['event_date']} | {t['url']}")
 
 
+def browser_urls(host: str, port: int) -> list[str]:
+    """Менеджерская часть (главный дашборд) и АРМ администратора. Для 0.0.0.0/:: браузер идёт на loopback,
+    тогда работает и локальный автовход администратора."""
+    if host in ("", "0.0.0.0", "::"):
+        host = "127.0.0.1"
+    base = f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
+    return [base + "/", base + "/admin/overview"]
+
+
+def should_open_browser(no_browser: bool = False) -> bool:
+    """Не открывать браузер по флагу --no-browser, PSB_NO_BROWSER=1, в Docker и на Linux без дисплея."""
+    if no_browser or os.getenv("PSB_NO_BROWSER", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    if Path("/.dockerenv").exists():
+        return False
+    if sys.platform.startswith("linux") and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        return False
+    return True
+
+
+def open_workspaces(host: str, port: int) -> None:
+    for i, url in enumerate(browser_urls(host, port)):
+        try:
+            webbrowser.open(url, new=1 if i == 0 else 2)
+        except Exception:  # браузер — удобство, а не условие работы движка
+            logging.getLogger("engine").debug("браузер не открыт: %s", url)
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="python -m engine", description="ПСБ: интеллектуальный движок событий МСП")
     ap.add_argument("--db", type=Path, default=None, help=f"по умолчанию {DEFAULT_DB.relative_to(ROOT)}")
@@ -318,7 +346,7 @@ def main(argv: list[str] | None = None) -> None:
     sched.source_scope = names if args.cmd == "live" else None
     httpd = serve(sched, broker, args.host, args.port)
     url = f"http://{args.host}:{args.port}/"
-    print(f"Дашборд: {url}  БД: {db}")
+    print(f"Менеджер: {url}  Администратор: {url}admin/overview  БД: {db}")
     stop = threading.Event()
     if ctx.sources or args.cmd == "live":
         if args.cmd == "live":
@@ -327,8 +355,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Scheduler: источники {', '.join(s.name for s in ctx.sources)}; сбор каждые {interval:.0f} с, "
               f"стадии парсер → маппер → валидатор → правила → ранжировщик каждые 5 с")
         threading.Thread(target=lambda: (time.sleep(2), sched.run_forever(stop)), daemon=True).start()
-    if not args.no_browser:
-        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    if should_open_browser(args.no_browser):
+        threading.Timer(1.0, open_workspaces, (args.host, args.port)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

@@ -69,7 +69,7 @@ python3 -m engine replay          # офлайн-проверка на синт�
 
 | Команда | Что делает |
 |---|---|
-| `python3 -m engine live [--reset] [--interval 600] [--port 8000] [--no-browser]` | дашборд и опрос реальных источников (по умолчанию) |
+| `python3 -m engine live [--reset] [--interval 600] [--port 8000] [--no-browser]` | дашборд и опрос реальных источников (по умолчанию); открывает в браузере менеджерскую часть `/` и АРМ администратора `/admin/overview` |
 | `python3 -m engine live --once` / `run [--sources zakupki,cnews]` | один полный цикл Scheduler без сервера |
 | `python3 -m engine stage <collector\|parser\|mapper\|validator\|rules\|ranker> [--limit N]` | одна стадия над своей очередью |
 | `python3 -m engine watch [--interval 600]` | Scheduler без дашборда |
@@ -98,6 +98,7 @@ python3 -m engine replay          # офлайн-проверка на синт�
 | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | локальная или собственная модель с OpenAI-совместимым API (Ollama, vLLM) |
 | `HH_TOKEN` | токен приложения hh.ru (dev.hh.ru): с ним вакансии берутся из API, без него — из каталога компаний |
 | `PORT` | порт дашборда по умолчанию |
+| `PSB_NO_BROWSER` | `1` — не открывать браузер при запуске (то же, что `--no-browser`); в Docker и на Linux без дисплея браузер не открывается |
 | `SSL_CERT_FILE` | свой файл корневых сертификатов |
 
 Токены не храните в репозитории: задавайте их в окружении или в локальном `.env`, который игнорируется git.

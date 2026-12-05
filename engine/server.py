@@ -24,9 +24,13 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 WORKBENCH_PATHS = {
     "/admin", "/admin/overview", "/admin/sources", "/admin/strategies", "/admin/pipeline",
     "/admin/signals", "/admin/metrics", "/admin/rules", "/admin/audit",
-    "/manager", "/manager/desk", "/manager/opportunities", "/manager/radar",
-    "/manager/calendar", "/manager/risks", "/manager/companies", "/manager/tasks",
 }
+# Менеджерская часть — главный дашборд (web/index.html). Прежние адреса АРМ менеджера ведут на него.
+MANAGER_HOME = "/"
+
+
+def is_manager_page(path: str) -> bool:
+    return path == "/manager" or path.startswith("/manager/")
 WORKBENCH_ASSETS = {
     "/workbench.css": ("workbench.css", "text/css"),
     "/workbench.js": ("workbench.js", "text/javascript"),
@@ -57,6 +61,13 @@ def make_handler(sched: Scheduler, broker: Broker):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
+
+        def _redirect(self, location: str) -> None:
+            self.send_response(302)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
 
         def _json(self, data, code: int = 200) -> None:
             self._send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"))
@@ -104,6 +115,8 @@ def make_handler(sched: Scheduler, broker: Broker):
                 limit = int(q.get("limit", ["300"])[0])
             except ValueError as exc:
                 raise workbench.Error("Параметр limit должен быть целым") from exc
+            if is_manager_page(url.path):
+                return self._redirect(MANAGER_HOME)
             if url.path.rstrip("/") in WORKBENCH_PATHS:
                 if self._local():
                     from . import local_auth
