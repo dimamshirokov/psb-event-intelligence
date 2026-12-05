@@ -269,6 +269,8 @@ def process(ctx, limit=500):
         if not rows and store.get_state("intelligence:trend").get("as_of") != as_of:
             for snapshot in trend_snapshot(store, as_of):
                 store.insert("trend_snapshots", snapshot)
+            from . import weak_signals  # тематический корпус до сопоставления с ИНН (ТЗ 2.0, 4.1)
+            weak_signals.record(store, as_of)
             store.set_state("intelligence:trend", {"as_of": as_of, "version": VERSION})
     if affected:
         ctx.count("hypotheses_refreshed", len(affected))
@@ -305,7 +307,7 @@ def dashboard(store, limit=50, p1_preview=False):
                                       "JOIN event_evidence e ON e.id=l.evidence_id WHERE l.hypothesis_id=? ORDER BY e.id", (row["id"],))
         row["verification"] = store.rows("SELECT predicate,state,attempts,next_at,last_error FROM verification_tasks "
                                           "WHERE hypothesis_id=? ORDER BY id", (row["id"],))
-    trends = store.rows("SELECT * FROM trend_snapshots ORDER BY as_of DESC,topic,region LIMIT ?", (limit,))
+    trends = store.rows("SELECT * FROM trend_snapshots WHERE topic NOT LIKE 'corpus:%' ORDER BY as_of DESC,topic,region LIMIT ?", (limit,))
     for trend in trends:
         trend["payload"] = load_json(trend["payload"], {})
     calls = store.rows("SELECT provider,task,outcome,COUNT(*) n FROM llm_calls WHERE ts>=datetime('now','-24 hours') GROUP BY 1,2,3")
@@ -318,6 +320,13 @@ def dashboard(store, limit=50, p1_preview=False):
               "queue": store.rows("SELECT state,COUNT(*) n FROM verification_tasks GROUP BY 1"), "trends": trends,
               "llm_calls_24h": calls, "llm_latency_ms_24h": latency,
               "tavily": {k: v for k, v in store.get_state("tavily").items() if k in {"day", "requests", "status", "error"}}}
+    from .oss import drift  # ряды наблюдаемых предприятий: River ADWIN и простой baseline (ТЗ 2.0, 4.2)
+    drift.ensure(store)
+    pairs = store.rows("SELECT inn,metric FROM metric_observations GROUP BY 1,2 ORDER BY MAX(observed_at) DESC LIMIT ?", (limit,))
+    result["series"] = [drift.assess(store, p["inn"], p["metric"]) for p in pairs]
+    corpus = store.rows("SELECT as_of,topic,payload FROM trend_snapshots WHERE topic LIKE 'corpus:%' "
+                        "AND as_of=(SELECT MAX(as_of) FROM trend_snapshots WHERE topic LIKE 'corpus:%') ORDER BY topic")
+    result["corpus_topics"] = [load_json(row["payload"], {}) | {"as_of": row["as_of"]} for row in corpus]
     if p1_preview:
         result.update(calendar=project_calendar(store, limit), domino=domino_links(store, limit))
     return result

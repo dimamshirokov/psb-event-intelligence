@@ -4,3 +4,4 @@
 newsworker==1.5.0      # MIT, https://github.com/ivbeg/newsworker — списки публикаций без RSS
 trafilatura==2.4.0     # Apache-2.0, https://github.com/adbar/trafilatura — полный текст и метаданные
 river==0.27.0          # BSD-3-Clause, https://github.com/online-ml/river — ADWIN для числовых рядов
+pymorphy3==2.0.6      # MIT, https://github.com/no-plagiarism/pymorphy3 — леммы для тематического корпуса

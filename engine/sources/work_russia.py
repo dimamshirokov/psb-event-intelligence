@@ -6,6 +6,7 @@ from urllib.parse import urlencode, urlsplit
 
 from ..models import Document
 from ..textutil import inn_is_valid
+from ..oss import drift
 from .base import Source, http_request
 
 API = "https://opendata.trudvsem.ru/api/v1/vacancies"
@@ -127,6 +128,10 @@ class WorkRussiaSource(Source):
             before = seen.get(inn)
             seen[inn] = {"count": count, "observed_at": now.isoformat(), "complete": True,
                          "vacancy_ids": sorted(snapshot), "work_places": sum(positions for positions, _ in snapshot.values())}
+            # История полных снимков для рядов (ТЗ 2.0, 4.2): неполный снимок сюда не попадает, пропуск ≠ 0.
+            drift.observe(store, inn, "active_vacancies", now.isoformat(), count, self.name, "полный снимок API по ИНН")
+            drift.observe(store, inn, "work_places", now.isoformat(), seen[inn]["work_places"], self.name,
+                          "сумма work_places полного снимка")
             if not before or not before.get("complete"):
                 first_snapshots += 1
                 continue
