@@ -22,6 +22,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
+from .regions import regions_in
 from .resolve import name_variants
 from .textutil import norm, norm_company, region_mentioned
 
@@ -87,9 +88,17 @@ class CompanyDiscovery:
         t = norm(text)
         return list(dict.fromkeys(code for rx, codes in self.activity if rx.search(t) for code in codes))
 
-    def _candidates(self, name: str) -> list[dict]:
+    @staticmethod
+    def local_context(name: str, text: str, aliases: tuple[str, ...] = ()) -> str:
+        """Предложения публикации, где названа компания: в обзорах регион и деятельность берутся из них,
+        а не из всего текста («…в Самарской области… В Тюменской области компания „Дольче Вита“…»)."""
+        keys = [k for k in (norm_company(n) for n in (name, *aliases)) if k]
+        sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if any(k in norm_company(x) for k in keys)]
+        return " ".join(sentences) or text
+
+    def _candidates(self, name: str, region: str | None = None) -> list[dict]:
         variants = name_variants(name)
-        rows = self.fns.egrul_search(name)["rows"]
+        rows = self.fns.egrul_search(name, region)["rows"] if region else self.fns.egrul_search(name)["rows"]
         exact = [r for r in rows if not r.get("end_date") and r.get("kind") != "fl"
                  and ({norm_company(r["name"]), norm_company(r.get("full_name") or "")} & variants)]
         return exact[: self.max_candidates]
@@ -126,7 +135,7 @@ class CompanyDiscovery:
         }, ignore=False)
 
     # --- решение ---------------------------------------------------------------------------
-    def discover(self, name: str, text: str, role: str = "subject") -> dict:
+    def discover(self, name: str, text: str, role: str = "subject", aliases: tuple[str, ...] = ()) -> dict:
         """{status: mapped | ambiguous | not_found, inn, reason, evidence, alternatives}."""
         brand, context = self._cache_key(name, text)
         hit = self._cached(brand, context)
@@ -136,13 +145,20 @@ class CompanyDiscovery:
                     "alternatives": json.loads(hit["alternatives"] or "[]"), "cached": True}
         started = time.monotonic()
         self.calls += 1
+        local = with_regions(self.local_context(name, text, aliases))
+        local_regions = regions_in(local)
         try:
-            cands = self._candidates(name)
+            if len(local_regions) == 1:  # регион назван рядом с компанией — ищем тёзку только в нём
+                cands = self._candidates(name, local_regions[0][0])
+                if not cands:
+                    cands = self._candidates(name)
+            else:
+                cands = self._candidates(name)
         except Exception as exc:
             return {"status": "not_found", "inn": None, "reason": f"ЕГРЮЛ недоступен ({type(exc).__name__})",
                     "evidence": {"error": "lookup_failed"}, "alternatives": [], "retry": True}
-        codes = self.activity_codes(text)
-        text = with_regions(text)
+        codes = self.activity_codes(local)
+        text = local
         scored = []
         for row in cands:
             prof = self._profile(row)
@@ -157,6 +173,7 @@ class CompanyDiscovery:
                            "okved": okved or None, "is_msp": prof.get("is_msp"), "features": features,
                            "lookup_error": prof.get("lookup_error")})
         evidence = {"brand": name, "role": role, "activity_okved": codes, "candidates": len(scored),
+                    "local_regions": [r[1] for r in local_regions],
                     "web_search": "unavailable", "elapsed_ms": round((time.monotonic() - started) * 1000, 1)}
         scored.sort(key=lambda c: -len(c["features"]))
         if not scored:

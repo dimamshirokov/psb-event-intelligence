@@ -194,7 +194,7 @@ class FakeFns:
         self.rows, self.profiles, self.searches = rows, profiles, 0
         self.last_code = None
 
-    def egrul_search(self, name):
+    def egrul_search(self, name, region=None):
         self.searches += 1
         return {"rows": self.rows, "total": len(self.rows)}
 
@@ -234,12 +234,12 @@ class DiscoveryTest(Base):
 
     def test_region_and_activity_pick_one_with_evidence_and_cache(self):
         d = self.make()
-        r = d.discover("Дрэгонфлай", RELEASE)
+        r = d.discover("Дрэгонфлай", RELEASE, aliases=("DRAGONFLY",))
         self.assertEqual((r["status"], r["inn"]), ("mapped", "6670413597"))
         self.assertIn("Свердловская", r["reason"])
         self.assertEqual([a["inn"] for a in r["alternatives"]], ["7806089141"])
         self.assertEqual(r["evidence"]["web_search"], "unavailable")
-        again = d.discover("Дрэгонфлай", RELEASE)
+        again = d.discover("Дрэгонфлай", RELEASE, aliases=("DRAGONFLY",))
         self.assertTrue(again.get("cached"))
         self.assertEqual(self.fns.searches, 1)
 
@@ -298,3 +298,38 @@ class ExtractionQualityTest(Base):
     def test_brand_from_unnamed_subject_release(self):
         from engine.textutil import find_brands
         self.assertEqual(find_brands(RELEASE), ["DRAGONFLY"])
+
+
+class RoundupRegionTest(Base):
+    """Обзор с перечнем регионов: юрлицо ищется в ЕГРЮЛ по региону из предложения с компанией."""
+
+    def test_region_from_local_sentence_scopes_egrul_search(self):
+        from engine.discovery import CompanyDiscovery
+        text = ("Рост объёмов отмечен в Самарской области и Кировской области. В Тюменской области ресторанная "
+                "компания «ДОЛЬЧЕ ВИТА» привлекла 5 млн рублей на закупку оборудования.")
+        tyumen = {"inn": "7206035240", "ogrn": "1", "name": "ООО «ДОЛЬЧЕ ВИТА»", "full_name": None,
+                  "region": "Тюменская область", "kind": "ul", "end_date": None}
+        other = dict(tyumen, inn="6312156068", region="Самарская область")
+
+        class Fns(FakeFns):
+            def egrul_search(self, name, region=None):
+                self.searches += 1
+                self.regions = getattr(self, "regions", []) + [region]
+                return {"rows": [tyumen] if region == "72" else [other, other], "total": 9711}
+
+        fns = Fns([], {"7206035240": {"is_active": True, "okved": "56.10.21"}})
+        r = CompanyDiscovery(self.store, fns).discover("ДОЛЬЧЕ ВИТА", text)
+        self.assertEqual((r["status"], r["inn"]), ("mapped", "7206035240"))
+        self.assertEqual(fns.regions, ["72"])
+        self.assertIn("ОКВЭД 56.10.21", r["reason"])
+
+
+class EquipmentFinancingTest(unittest.TestCase):
+    def test_obtained_loan_means_financed(self):
+        from engine.stages.rules import _EQUIPMENT_FINANCING
+        from engine.textutil import norm
+        quote = ("В Тюменской области ресторанная компания «ДОЛЬЧЕ ВИТА» привлекла в Фонде финансирования "
+                 "предпринимательства региона 5 млн рублей по ставке 7,9 % годовых на 3 года для обновления "
+                 "интерьеров, закупки современного оборудования")
+        self.assertTrue(_EQUIPMENT_FINANCING.search(norm(quote)))
+        self.assertFalse(_EQUIPMENT_FINANCING.search(norm("Компания закупит новое оборудование для цеха")))

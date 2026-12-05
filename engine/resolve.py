@@ -260,7 +260,9 @@ class Resolver:
                 self._code = "company_ambiguous"
                 return [], [f"«{cand}»: {len(rows)} компании с таким названием, нельзя однозначно определить ИНН"]
 
-        found = [] if candidates else self._scan_names(text)
+        # свободный поиск названий по тексту — только без онлайн-ЕГРЮЛ (демо, тесты, офлайн): при доступном
+        # ЕГРЮЛ он даёт ложные совпадения с топонимами («ESPO в Китае… Сибирь» → ООО «СИБИРЬ», 05.12.2026)
+        found = [] if candidates or self.online else self._scan_names(text)
         if found:
             if polarity == "risk" and len(found) > 1:
                 self._code = "company_ambiguous"
@@ -304,7 +306,8 @@ class Resolver:
                     return [company["inn"]], [note]
                 if codes[-1] == "company_ambiguous" and self.discovery is not None:
                     # тёзки: ограниченный углублённый поиск по признакам публикации (ТЗ, 8.1)
-                    found = self.discovery.discover(cand, text, "object" if cand in defendants else "subject")
+                    aliases = (ev.company_name,) if ev.company_name and ev.company_name != cand else ()
+                    found = self.discovery.discover(cand, text, "object" if cand in defendants else "subject", aliases)
                     notes.append(found["reason"])
                     if found["status"] == "mapped":
                         company = self._known(found["inn"])

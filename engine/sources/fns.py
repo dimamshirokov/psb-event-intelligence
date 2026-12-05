@@ -108,11 +108,15 @@ class FnsClient:
         return value
 
     # --- ЕГРЮЛ -----------------------------------------------------------------
-    def egrul_search(self, query: str) -> dict:
-        """{"rows": [...], "total": N}: строки ЕГРЮЛ в нормализованном виде."""
+    def egrul_search(self, query: str, region: str | None = None) -> dict:
+        """{"rows": [...], "total": N}: строки ЕГРЮЛ в нормализованном виде. region — код субъекта ФНС
+        (фильтр формы ЕГРЮЛ), чтобы среди тысяч тёзок найти юрлицо из названного в тексте региона."""
 
         def go() -> dict:
-            first = self._json(EGRUL + "/", {"query": query, "vyp3CaptchaToken": "", "page": ""})
+            form = {"query": query, "vyp3CaptchaToken": "", "page": ""}
+            if region:
+                form["region"] = region
+            first = self._json(EGRUL + "/", form)
             if first.get("captchaRequired"):
                 raise CaptchaRequired("ЕГРЮЛ требует капчу")
             for _ in range(5):
@@ -123,7 +127,7 @@ class FnsClient:
             rows = res.get("rows", [])
             return {"rows": [self._egrul_row(r) for r in rows], "total": int(rows[0].get("tot", len(rows))) if rows else 0}
 
-        return self._cached(f"egrul:{norm(query)}", 7 * DAY, go)
+        return self._cached(f"egrul:{norm(query)}" + (f":r{region}" if region else ""), 7 * DAY, go)
 
     @staticmethod
     def _egrul_row(r: dict) -> dict:
@@ -237,6 +241,11 @@ class FnsClient:
                 return None, (f"«{name}»: в ЕГРЮЛ только прекратившие деятельность тёзки "
                               f"(например, ИНН {exact[0]['inn']}, {exact[0]['end_date']}), ИНН не присвоен")
             return None, f"«{name}»: в ЕГРЮЛ нет действующей компании с таким названием"
+        if res["total"] > len(res["rows"]) and len(exact) >= 2:
+            # выдача постраничная и на первой странице уже несколько точных тёзок — остальные могут быть
+            # дальше; «единственный» кандидат первой страницы ИНН не доказывает (Дольче Вита, 05.12.2026)
+            self.last_code = "company_ambiguous"
+            return None, f"«{name}»: в ЕГРЮЛ {res['total']} совпадений и несколько точных тёзок, нужен поиск по признакам"
         if len(alive) > 1:
             by_region = [r for r in alive if r.get("region") and region_mentioned(r["region"], text, name)]
             if len(by_region) != 1:
