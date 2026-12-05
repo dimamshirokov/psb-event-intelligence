@@ -21,3 +21,4 @@ output/
 .DS_Store
 *.sqlite
 data/README.txt
+.cache/
