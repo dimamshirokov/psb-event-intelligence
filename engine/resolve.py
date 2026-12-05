@@ -51,6 +51,18 @@ def name_variants(name: str) -> set[str]:
     return {v for v in out if v}
 
 
+def _proper(word: str, text: str) -> bool:
+    """Слово встречается в тексте с заглавной буквы не в начале предложения или в кавычках."""
+    pat = re.compile(rf"(?<![А-Яа-яЁёA-Za-z0-9])({re.escape(word)})(?![А-Яа-яЁёA-Za-z0-9])", re.IGNORECASE)
+    for m in pat.finditer(text.replace("ё", "е").replace("Ё", "Е")):
+        before = text[:m.start()].rstrip()
+        quoted = before.endswith(("«", '"', "“", "„"))
+        sentence_start = not before or before.endswith((".", "!", "?", "\n"))
+        if quoted or (m.group(1)[:1].isupper() and not sentence_start):
+            return True
+    return False
+
+
 class Resolver:
     """Идентификация: локальная БД компаний, затем (если задан ``online``) ЕГРЮЛ и реестр МСП ФНС.
 
@@ -289,7 +301,9 @@ class Resolver:
         found: list[str] = []
         for name, inn in self.names:
             if f" {name} " in hay and inn not in found:
-                if len(self.store.companies_by_norm(name)) == 1:
+                # название из одного слова должно стоять в тексте как имя собственное: «рост дефолтов»
+                # не означает ООО «РОСТ» (регрессия 05.12.2026 на снимке с малым справочником)
+                if len(self.store.companies_by_norm(name)) == 1 and (" " in name or _proper(name, text)):
                     found.append(inn)
                 hay = hay.replace(f" {name} ", " ")
         return found

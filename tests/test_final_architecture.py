@@ -174,3 +174,14 @@ class RouterTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NameScanTest(Base):
+    def test_common_word_is_not_company(self):
+        """Регрессия: «рост числа дефолтов» сопоставлялся с ООО «РОСТ» в малом справочнике."""
+        self.store.upsert_companies([{"inn": "4707058997", "name": "ООО «РОСТ»", "norm_name": "рост", "is_msp": 1}])
+        self.store.add_raw(Document(source="vedomosti", source_type="news",
+                                    title="Банк России объяснил рост числа дефолтов на рынке облигаций и ЦФА"))
+        Scheduler(self.ctx).run_cycle(collect=False)
+        self.assertEqual(self.store.rows("SELECT COUNT(*) n FROM triggers")[0]["n"], 0)
+        self.assertNotIn("4707058997", {e["inn"] for e in self.store.rows("SELECT inn FROM company_events")})
