@@ -25,12 +25,9 @@ a { color: inherit; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px 64px; }
 
 /* Шапка и вкладки */
-.head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.head-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .head-row h1 a { text-decoration: none; }
-.links { display: flex; gap: 18px; font-size: 13.5px; }
-.links a, .links button { color: var(--ink-3); text-decoration: none; border: 0; background: none; padding: 0; font-size: inherit; }
-.links a:hover, .links button:hover { color: var(--ink); }
-.links [aria-current] { color: var(--ink); font-weight: 500; }
+.role { font-size: 24px; line-height: 1; filter: grayscale(1) contrast(1.15); user-select: none; cursor: default; }
 header { padding: 26px 0 0; }
 header h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
 .tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin-top: 18px; }
@@ -86,7 +83,7 @@ dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); 
 dialog::backdrop { background: rgba(17, 18, 20, .38); }
 .x { position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font-size: 20px; line-height: 1; }
 .x:hover { background: var(--soft); color: var(--ink); }
-@media (max-width: 760px) { .tabs { gap: 20px; overflow-x: auto; } .links { gap: 12px; } }
+@media (max-width: 760px) { .tabs { gap: 20px; overflow-x: auto; } }
 
 /* ── АРМ ─────────────────────────────────────────────── */
 [hidden] { display: none !important; }
@@ -98,7 +95,6 @@ code, pre { font-family: var(--mono); font-size: 12.5px; }
 .break { overflow-wrap: anywhere; }
 .skip { position: absolute; left: 8px; top: -80px; background: var(--bg); z-index: 10; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 .skip:focus { top: 8px; }
-.links span.links { gap: 18px; }
 main { padding-top: 18px; outline: none; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: 14px; flex-wrap: wrap; }
 .actions, .inline, .flow-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
