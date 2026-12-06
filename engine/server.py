@@ -17,6 +17,7 @@ from .diagnostics import Diagnostics, Filters
 from .models import Document
 from .notify import Broker
 from .scheduler import Scheduler
+from .sources.news_link import NewsLinkError, article_summary, read_news_link
 from . import workbench_admin as workbench
 
 log = logging.getLogger("engine.server")
@@ -305,23 +306,28 @@ def make_handler(sched: Scheduler, broker: Broker):
                 return self._json(manager.task(store, self._workspace_body()))
             if path != "/api/ingest":
                 return self._json({"error": "not found"}, 404)
-            try:
-                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-            except json.JSONDecodeError:
-                return self._json({"error": "bad json"}, 400)
-            title = (body.get("title") or "").strip()
-            if not title:
-                return self._json({"error": "title is required"}, 400)
-            source = body.get("source") if body.get("source") in ALLOWED_MANUAL_SOURCES else "manual"
-            doc = Document(source=source, source_type="news", title=title[:300],
-                           text=(body.get("text") or "")[:5000], url=(body.get("url") or "")[:500])
+            body = self._workspace_body()
+            article = {}
+            if "article_url" in body:
+                try:
+                    doc = read_news_link(body["article_url"])
+                except NewsLinkError as exc:
+                    return self._json({"error": str(exc)}, exc.status)
+                article = {"article": article_summary(doc)}
+            else:
+                title, text, source, url = (body.get(key, "") for key in ("title", "text", "source", "url"))
+                if not all(isinstance(value, str) for value in (title, text, source, url)) or not title.strip():
+                    return self._json({"error": "Введите заголовок новости"}, 400)
+                source = source if source in ALLOWED_MANUAL_SOURCES else "manual"
+                doc = Document(source=source, source_type="news", title=title.strip()[:300],
+                               text=text[:5000], url=url[:500])
             store.add_raw(doc)
             if getattr(sched, "queue_only", False):
-                return self._json({"raw_id":doc.id,"status":"queued"},202)
+                return self._json({"raw_id": doc.id, "status": "queued", **article}, 202)
             sched.drain()  # ручная новость проходит все стадии сразу
             evs = store.rows("SELECT * FROM company_events WHERE raw_id=?", (doc.id,))
             records = [r for r in api.list_records(store, catalog, 10_000) if r["event"]["id"] in {e["id"] for e in evs}]
-            self._json({"records": records, "events": [api.event_view(store, catalog, e) for e in evs]})
+            self._json({"records": records, "events": [api.event_view(store, catalog, e) for e in evs], **article})
 
         def _sse(self):
             self.send_response(200)

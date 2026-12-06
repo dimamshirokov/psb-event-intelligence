@@ -180,6 +180,10 @@ blockquote { margin: 0; padding: 10px 14px; border-left: 2px solid var(--line-2)
 .src a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .src a:hover { text-decoration-color: var(--ink); }
 form.ingest { display: grid; gap: 12px; margin-top: 16px; }
+form.ingest fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+form.ingest fieldset:not([hidden]) { display: grid; gap: 12px; }
+.ingest-publication { margin-top: 16px; overflow-wrap: anywhere; }
+.ingest-publication .muted { margin-top: 4px; }
 form.ingest label { display: grid; gap: 5px; font-size: 13px; color: var(--ink-2); }
 form.ingest input, form.ingest textarea, form.ingest select { border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; background: var(--bg); color: var(--ink); font-size: 14px; }
 form.ingest textarea { min-height: 160px; resize: vertical; }
@@ -534,34 +538,76 @@ async function newsModal(id) {
 function ingestModal(prefill = {}) {
   openModal(`<h2 id="mTitle" style="margin-top:0">Проверить новость</h2>
     <form class="ingest" id="ingestForm">
-      <label>Заголовок<input name="title" required maxlength="300" value="${esc(prefill.title || "")}"></label>
-      <label>Текст<textarea name="text" maxlength="5000">${esc(prefill.text || "")}</textarea></label>
-      <label>Источник<select name="source">${["manual", "rbc", "ria", "interfax", "tass"].map((s) => `<option value="${s}">${esc(srcName(s))}</option>`).join("")}</select></label>
+      <div class="seg" role="group" aria-label="Способ проверки">
+        <button type="button" class="on" data-ingest="text" aria-pressed="true" aria-controls="ingestText">Ввести текст</button>
+        <button type="button" data-ingest="url" aria-pressed="false" aria-controls="ingestLink">По ссылке</button>
+      </div>
+      <fieldset id="ingestText" data-fields="text">
+        <label>Заголовок<input name="title" required maxlength="300" value="${esc(prefill.title || "")}"></label>
+        <label>Текст<textarea name="text" maxlength="5000">${esc(prefill.text || "")}</textarea></label>
+        <label>Источник<select name="source">${["manual", "rbc", "ria", "interfax", "tass"].map((s) => `<option value="${s}">${esc(srcName(s))}</option>`).join("")}</select></label>
+      </fieldset>
+      <fieldset id="ingestLink" data-fields="url" hidden disabled>
+        <label>Ссылка на публикацию<input name="article_url" type="url" required maxlength="1200"
+          placeholder="https://…" aria-describedby="newsLinkHelp"></label>
+        <small class="muted" id="newsLinkHelp">Поддерживаются статьи РБК и Корпорации МСП.</small>
+      </fieldset>
       <div class="actions"><button class="btn" type="button" data-close>Отмена</button><button class="btn primary" type="submit">Проверить</button></div>
-    </form><div class="result" id="ingestResult"></div>`);
-  $("#ingestForm").addEventListener("submit", submitIngest);
+    </form><div class="result" id="ingestResult" aria-live="polite"></div>`);
+  const form = $("#ingestForm");
+  const tabs = form.querySelectorAll("[data-ingest]");
+  for (const tab of tabs) tab.addEventListener("click", () => {
+    for (const other of tabs) {
+      other.classList.toggle("on", other === tab);
+      other.setAttribute("aria-pressed", other === tab);
+    }
+    for (const fieldset of form.querySelectorAll("[data-fields]")) {
+      const selected = fieldset.dataset.fields === tab.dataset.ingest;
+      fieldset.hidden = !selected;
+      fieldset.disabled = !selected;
+    }
+    $("#ingestResult").replaceChildren();
+    $("fieldset:not([hidden]) input", form).focus();
+  });
+  form.addEventListener("submit", submitIngest);
 }
 async function submitIngest(ev) {
   ev.preventDefault();
   const form = ev.currentTarget, btn = $("button[type=submit]", form), out = $("#ingestResult");
+  const tabs = form.querySelectorAll("[data-ingest]");
+  const data = Object.fromEntries(new FormData(form));
   btn.disabled = true; btn.textContent = "Проверяем…"; out.innerHTML = "";
+  for (const tab of tabs) tab.disabled = true;
   try {
-    const r = await fetch("/api/ingest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(new FormData(form))) });
-    const d = await r.json();
+    const r = await fetch("/api/ingest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || r.status);
     if (d.status === "queued") out.innerHTML = `<div class="row">Новость поставлена в очередь, результат появится в списке после обработки.</div>`;
     else if (!(d.events || []).length) out.innerHTML = `<div class="row">Событий компаний в тексте не найдено.</div>`;
     else out.innerHTML = d.events.map((e) => {
       const [sl, sc] = NEWS_STATUS[e.status] || [e.status, ""];
       const rec = (d.records || []).find((x) => x.event.id === e.id);
+      const triggers = rec ? active(rec) : [];
       return `<div class="row"><div class="ln"><span><span class="badge ${sc}">${esc(sl)}</span> ${esc(e.label)}</span>${rec ? scoreHTML(rec, false) : ""}</div>
         <div>${esc(e.company_name || "Компания не определена")}${e.inn ? ` <span class="mono muted">ИНН ${esc(e.inn)}</span>` : ""}</div>
-        ${rec ? `<div class="chips">${active(rec).map((t) => `<span class="chip">${esc(noRisk(t.name))}</span>`).join("")}</div>` : `<div class="muted">${esc(lastReason(e))}</div>`}</div>`;
+        ${d.article && e.quote ? `<blockquote>${esc(e.quote)}</blockquote>` : ""}
+        ${triggers.length ? `<div class="chips">${triggers.map((t) => `<span class="chip">${esc(noRisk(t.name))}</span>`).join("")}</div>` : `<div class="muted">${esc(lastReason(e))}</div>`}
+        ${d.article ? triggers.filter((t) => t.why).map((t) => `<div class="muted">${esc(t.why)}</div>`).join("") : ""}</div>`;
     }).join("");
+    if (d.article) {
+      const a = d.article;
+      out.insertAdjacentHTML("afterbegin", `<div class="ingest-publication">
+        <strong>${link(a.url, a.title)}</strong>
+        <div class="muted">${esc(srcName(a.source))} · ${esc(String(a.published_at).slice(0, 10))}</div>
+      </div>`);
+    }
     refresh();
   } catch (err) {
     out.innerHTML = `<div class="row neg">Не удалось проверить: ${esc(err.message)}</div>`;
-  } finally { btn.disabled = false; btn.textContent = "Проверить"; }
+  } finally {
+    btn.disabled = false; btn.textContent = "Проверить";
+    for (const tab of tabs) tab.disabled = false;
+  }
 }
 function readTxt(file) {
   if (!file || !/\.txt$/i.test(file.name)) return;
